@@ -2,7 +2,14 @@
 
 ## [Unreleased]
 
-## [0.7.6] - 2026-10-02
+## [0.7.8] - 2026-10-05
+
+### Fixed
+- **Colapso y reajuste de altura en ventanas**: cálculo preciso de altura visible en `AnimatedCollapseMixin` (`_header_height`), ocultamiento y colapso completo del contenedor (`setFixedHeight`) al colapsar, y liberación dinámica de dimensiones (`adjustSize()`) al expandir o alternar modo compacto.
+- **Empaquetado y compatibilidad DLL**: exclusión explícita de `onnxruntime` en `helpy.spec` para evitar conflictos y fallos de violación de acceso DLL en tiempo de ejecución con PyQt5.
+
+### Added
+- **Pruebas de animación y modo compacto**: ampliación de la suite de pruebas unitarias para validar transiciones de colapso/expansión, visibilidad de contenedores y ajuste dinámico de tamaño vertical en `OverlayWindow`.
 
 ### Fixed
 - **Pipeline de Release en CI (Windows Server 2025)**: fijación del runner a `windows-2022` en el workflow de GitHub Actions para evitar fallos por violación de acceso (`0xC0000005`) causados por `onnxruntime` en la imagen Windows Server 2025.

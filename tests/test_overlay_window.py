@@ -21,25 +21,38 @@ class TestOverlayWindow(unittest.TestCase):
     def test_collapse_expand(self):
         window = OverlayWindow()
         window.show()
-        initial = window.is_collapsed
+        # Asegurar estado expandido inicial para la prueba
+        if window.is_collapsed:
+            window.toggle_collapsed()
+            while window._anim.state() != 0:
+                app.processEvents()
+        
+        self.assertFalse(window.is_collapsed)
+        self.assertTrue(window.container.isVisible())
+        
+        # Colapsar
         window.toggle_collapsed()
-        self.assertNotEqual(initial, window.is_collapsed)
         while window._anim.state() != 0:
             app.processEvents()
-        if window.is_collapsed:
-            self.assertEqual(window.height(), window._header_height())
-            self.assertFalse(window.container.isVisible())
+        self.assertTrue(window.is_collapsed)
+        self.assertFalse(window.container.isVisible())
+        self.assertEqual(window.height(), window._header_height())
         
         # Expandir nuevamente
         window.toggle_collapsed()
         while window._anim.state() != 0:
             app.processEvents()
+        self.assertFalse(window.is_collapsed)
         self.assertTrue(window.container.isVisible())
         self.assertGreater(window.height(), window._header_height())
 
     def test_compact_mode_immediate_resize(self):
         window = OverlayWindow()
         window.show()
+        if window.is_collapsed:
+            window.toggle_collapsed()
+            while window._anim.state() != 0:
+                app.processEvents()
         if window.compact_mode:
             window.toggle_compact_mode()
         normal_h = window.height()
