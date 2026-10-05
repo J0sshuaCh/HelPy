@@ -20,9 +20,34 @@ class TestOverlayWindow(unittest.TestCase):
         
     def test_collapse_expand(self):
         window = OverlayWindow()
+        window.show()
         initial = window.is_collapsed
         window.toggle_collapsed()
         self.assertNotEqual(initial, window.is_collapsed)
+        while window._anim.state() != 0:
+            app.processEvents()
+        if window.is_collapsed:
+            self.assertEqual(window.height(), window._header_height())
+            self.assertFalse(window.container.isVisible())
+        
+        # Expandir nuevamente
+        window.toggle_collapsed()
+        while window._anim.state() != 0:
+            app.processEvents()
+        self.assertTrue(window.container.isVisible())
+        self.assertGreater(window.height(), window._header_height())
+
+    def test_compact_mode_immediate_resize(self):
+        window = OverlayWindow()
+        window.show()
+        if window.compact_mode:
+            window.toggle_compact_mode()
+        normal_h = window.height()
+        window.toggle_compact_mode()
+        compact_h = window.height()
+        self.assertLess(compact_h, normal_h)
+        window.toggle_compact_mode()
+        self.assertEqual(window.height(), normal_h)
 
     def test_accessibility_names_set(self):
         window = OverlayWindow()

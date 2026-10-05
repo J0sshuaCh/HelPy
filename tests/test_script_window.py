@@ -14,9 +14,22 @@ class TestScriptWindow(unittest.TestCase):
         
     def test_collapse_expand(self):
         window = ScriptWindow()
+        window.show()
         initial = window.is_collapsed
         window.toggle_collapsed()
         self.assertNotEqual(initial, window.is_collapsed)
+        while window._anim.state() != 0:
+            app.processEvents()
+        if window.is_collapsed:
+            self.assertEqual(window.height(), window._header_height())
+            self.assertFalse(window.container.isVisible())
+
+        # Expandir nuevamente
+        window.toggle_collapsed()
+        while window._anim.state() != 0:
+            app.processEvents()
+        self.assertTrue(window.container.isVisible())
+        self.assertGreater(window.height(), window._header_height())
 
     def test_capture_visibility(self):
         window = ScriptWindow()
