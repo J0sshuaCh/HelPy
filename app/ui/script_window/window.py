@@ -160,6 +160,7 @@ class ScriptWindow(AnimatedCollapseMixin, DragMixin, QWidget):
     def _toggle_control_panel(self):
         """Muestra/oculta manualmente el panel de controles (botón o Ctrl + P)."""
         self.control_panel.setVisible(not self.control_panel.isVisible())
+        self.container.adjustSize()
         self.adjustSize()
 
     def _show_shortcuts(self):
@@ -431,17 +432,22 @@ class ScriptWindow(AnimatedCollapseMixin, DragMixin, QWidget):
 
         if self.is_collapsed:
             self.container.setVisible(False)
+            self.container.setMaximumHeight(0)
+            self.setFixedHeight(self._header_height())
             self.edge_button.setIcon(get_icon("expand"))
             self.edge_button.setToolTip("Expandir\nAtajo: Ctrl + H")
         else:
             self.container.setVisible(True)
+            self.container.setMinimumHeight(0)
+            self.container.setMaximumHeight(16777215)
             self.edge_button.setIcon(get_icon("collapse"))
             self.edge_button.setToolTip("Colapsar\nAtajo: Ctrl + H")
 
         if self._last_script_path and os.path.exists(self._last_script_path):
             self.file_loader.load_script(self._last_script_path)
 
-        self.adjustSize()
+        if not self.is_collapsed:
+            self.adjustSize()
 
     def _apply_styles(self):
         self.setStyleSheet(obtener_qss(self.tema_actual))

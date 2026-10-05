@@ -214,6 +214,8 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
 
         if self.is_collapsed:
             self.container.setVisible(False)
+            self.container.setMaximumHeight(0)
+            self.setFixedHeight(self._header_height())
             self.header_area.edge_button.setIcon(get_icon("expand"))
             self.header_area.edge_button.setToolTip("Expandir")
             
@@ -267,6 +269,7 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
             self.recording_panel.start_timer()
         if self.compact_mode:
             self._update_recording_strip()
+            self.container.adjustSize()
             self.adjustSize()
 
     def _reset_recording_state(self):
@@ -278,6 +281,7 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
         self.recording_panel.vu_meter.reset()
         if self.compact_mode:
             self._update_recording_strip()
+        self.container.adjustSize()
         self.adjustSize()
 
     def _on_send_clicked(self):
@@ -371,6 +375,7 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
             else "Modo compacto (solo respuesta; la grabación queda a un clic)"
         )
         
+        self.container.adjustSize()
         self.adjustSize()
 
     def _update_recording_strip(self):
