@@ -10,6 +10,7 @@ from app.ui.shared import ui_settings, DragMixin, get_icon
 from app.ui.shared.icons import get_logo_pixmap
 from app.ui.themes import PALETAS, obtener_qss, normalizar_tema
 from app.ui.overlay_window.ai_config import AIConfigPanel
+from app.ui.overlay_window.license_panel import LicenseInfoPanel
 
 
 class PreferencesDialog(DragMixin, QWidget):
@@ -83,6 +84,7 @@ class PreferencesDialog(DragMixin, QWidget):
             ("ia",          "Inteligencia\nArtificial"),
             ("apariencia",  "Apariencia"),
             ("atajos",      "Atajos de\nteclado"),
+            ("licencia",    "Licencia"),
         ]
 
         self._nav_buttons = {}
@@ -136,7 +138,12 @@ class PreferencesDialog(DragMixin, QWidget):
         self._scroll_layout = QVBoxLayout(self._scroll_widget)
         self._scroll_layout.setContentsMargins(0, 0, 0, 0)
         self._scroll_layout.setSpacing(0)
+        
+        self.license_panel = LicenseInfoPanel(self)
+        self.license_panel.setVisible(False)
+        
         self._scroll_layout.addWidget(self.panel)
+        self._scroll_layout.addWidget(self.license_panel)
         self._scroll_layout.addStretch(1)
         scroll.setWidget(self._scroll_widget)
         content_layout.addWidget(scroll)
@@ -161,13 +168,20 @@ class PreferencesDialog(DragMixin, QWidget):
         self.panel.hotkey_config_body.setVisible(True)
 
     def _switch_section(self, key: str):
-        sections = {
-            "ia":         self.panel.ai_config_body,
-            "apariencia": self.panel.apariencia_config_body,
-            "atajos":     self.panel.hotkey_config_body,
-        }
-        for k, widget in sections.items():
-            widget.setVisible(k == key)
+        is_licencia = (key == "licencia")
+        self.panel.setVisible(not is_licencia)
+        self.license_panel.setVisible(is_licencia)
+
+        if is_licencia:
+            self.license_panel.refresh_license_info()
+        else:
+            sections = {
+                "ia":         self.panel.ai_config_body,
+                "apariencia": self.panel.apariencia_config_body,
+                "atajos":     self.panel.hotkey_config_body,
+            }
+            for k, widget in sections.items():
+                widget.setVisible(k == key)
 
     def _apply_theme(self):
         tema = normalizar_tema(self.panel.settings.get("tema", "Slate Minimalist (Clásico)"))
