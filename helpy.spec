@@ -26,6 +26,8 @@ hiddenimports = [
     "soundcard",
     "llama_cpp",
     "llama_cpp.llama_cpp",
+    "flask",
+    "waitress",
     "openai",
     "groq",
     "google.genai",
@@ -44,9 +46,9 @@ hiddenimports = [
     "ssl",
     "faster_whisper",
     "ctranslate2",
+    "app.core.inference_server",
 ]
 
-# 1. Análisis para HelPy (Main App)
 a = Analysis(
     ['app/main.py'],
     pathex=[],
@@ -66,7 +68,9 @@ a = Analysis(
     noarchive=False,
     cipher=block_cipher,
 )
+
 pyz = PYZ(a.pure, cipher=block_cipher)
+
 exe = EXE(
     pyz,
     a.scripts,
@@ -75,48 +79,16 @@ exe = EXE(
     [],
     name='HelPy',
     debug=False,
-    console=False,
-    icon=None,
-)
-
-# 2. Análisis para Inferencia (Subproceso)
-a_server = Analysis(
-    ['app/core/inference_server.py'],
-    pathex=[],
-    binaries=binaries,
-    datas=[],
-    hiddenimports=['llama_cpp', 'flask', 'waitress'],
-    excludes=[
-        'tkinter', 'matplotlib', 'PIL', 'cv2',
-        'torch', 'torchvision', 'torchaudio',
-        'numba', 'scipy', 'pandas', 'sklearn',
-        'tensorflow', 'jax', 'ray',
-        'notebook', 'jupyter', 'ipython',
-        'bokeh', 'plotly', 'dash',
-        'onnxruntime',
-    ],
-    noarchive=False,
-    cipher=block_cipher,
-)
-pyz_server = PYZ(a_server.pure, cipher=block_cipher)
-exe_server = EXE(
-    pyz_server,
-    a_server.scripts,
-    a_server.binaries,
-    a_server.datas,
-    [],
-    name='inference_server',
-    debug=False,
-    console=False,
-)
-
-# 3. Collector (Juntar todo)
-coll = COLLECT(
-    exe,
-    exe_server,
-    a.binaries,
-    a.datas,
+    bootloader_ignore_signals=False,
     strip=False,
     upx=False,
-    name='HelPy',
+    upx_exclude=[],
+    runtime_tmpdir=None,
+    console=False,
+    disable_windowed_traceback=False,
+    argv_emulation=False,
+    target_arch=None,
+    codesign_identity=None,
+    entitlements_file=None,
+    icon=None,
 )
