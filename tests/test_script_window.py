@@ -11,6 +11,13 @@ class TestScriptWindow(unittest.TestCase):
         self.assertIsNotNone(window)
         self.assertIsNotNone(window.file_loader)
         self.assertIsNotNone(window.zoom_manager)
+
+    def test_script_window_position(self):
+        window = ScriptWindow()
+        window.update_position()
+        screen = QApplication.primaryScreen().availableGeometry()
+        self.assertEqual(window.x(), screen.x() + 20)
+        self.assertEqual(window.y(), screen.y() + 20)
         
     def test_collapse_expand(self):
         window = ScriptWindow()

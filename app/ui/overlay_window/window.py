@@ -32,7 +32,8 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
         # State
         self.recording = False
         self.is_collapsed = ui_settings.get("collapsed", False)
-        self.position_mode = ui_settings.get("position_mode", "right")
+        self.position_mode = "right"
+        ui_settings.set("position_mode", "right")
         self.capture_visible = ui_settings.get("capture_visible", False)
         self.opacity = ui_settings.get("overlay_opacity", 100)
         self.capture_mode = ui_settings.get("capture_mode", "both")
@@ -642,6 +643,10 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
                 self.text_display._export_conversation()
                 return
         super().keyPressEvent(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._apply_capture_affinity()
 
     def closeEvent(self, event):
         if self.recording:

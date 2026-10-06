@@ -78,6 +78,12 @@ def main():
         if hasattr(window, "show"):
             window.show()
 
+    # Posicionamiento inicial explícito al iniciar la aplicación:
+    # Guion arriba a la izquierda, Overlay arriba a la derecha
+    script_window.update_position()
+    if overlay_window:
+        overlay_window.set_position_mode("right")
+
     if overlay_window:
         QTimer.singleShot(200, _raise_overlay)
 

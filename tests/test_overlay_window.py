@@ -11,12 +11,20 @@ class TestOverlayWindow(unittest.TestCase):
     def test_overlay_window_instantiation(self):
         window = OverlayWindow()
         self.assertIsNotNone(window)
-        self.assertEqual(window.position_mode, window.position_mode)
+        self.assertEqual(window.position_mode, "right")
         
     def test_window_positioning_modes(self):
         window = OverlayWindow()
+        screen = QApplication.primaryScreen().availableGeometry()
+        window.set_position_mode("right")
+        self.assertEqual(window.position_mode, "right")
+        self.assertEqual(window.x(), screen.x() + screen.width() - window.width() - 20)
+        self.assertEqual(window.y(), screen.y() + 20)
+
         window.set_position_mode("left")
         self.assertEqual(window.position_mode, "left")
+        self.assertEqual(window.x(), screen.x() + 20)
+        self.assertEqual(window.y(), screen.y() + 20)
         
     def test_collapse_expand(self):
         window = OverlayWindow()
