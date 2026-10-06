@@ -28,6 +28,16 @@ import traceback
 from PyQt5.QtCore import QTimer
 from PyQt5.QtWidgets import QApplication
 from app.ui.script_window import ScriptWindow
+from app.core.license_manager import license_manager
+from app.ui.activation_dialog import ActivationDialog
+
+def check_license_or_activate() -> bool:
+    """Verifica si existe una licencia válida en el equipo; de lo contrario abre el diálogo de activación."""
+    is_valid, _, _ = license_manager.load_stored_license()
+    if is_valid:
+        return True
+    dialog = ActivationDialog()
+    return dialog.exec_() == ActivationDialog.Accepted
 
 def _try_create_overlay_window():
     try:
@@ -51,6 +61,11 @@ def main():
 
     app = QApplication(sys.argv)
     
+    # Verificación de Licencia (Gatekeeper)
+    if not check_license_or_activate():
+        print("Activación cancelada o licencia no válida. Cerrando aplicación...")
+        sys.exit(0)
+
     # Store windows in a list to prevent garbage collection
     windows = []
 
