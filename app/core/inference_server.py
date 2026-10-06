@@ -70,27 +70,31 @@ def ask_stream():
 def health():
     return jsonify({"status": "ok", "loaded": llm is not None})
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
+def main(args=None):
+    global llm
+    parser = argparse.ArgumentParser(description="HelPy Local Inference Server")
     parser.add_argument("--model_path", required=True)
     parser.add_argument("--port", type=int, default=5555)
-    args = parser.parse_args()
+    parsed_args = parser.parse_args(args)
 
-    print(f"Iniciando servidor en puerto {args.port}...")
+    print(f"Iniciando servidor en puerto {parsed_args.port}...")
     
     try:
         from llama_cpp import Llama
         print(f"Cargando modelo GGUF...")
         llm = Llama(
-            model_path=args.model_path,
+            model_path=parsed_args.model_path,
             n_ctx=4096,
             n_threads=None,
             verbose=False
         )
         print("Modelo cargado exitosamente.")
         
-        serve(app, host='127.0.0.1', port=args.port, _quiet=True)
-        
+        serve(app, host='127.0.0.1', port=parsed_args.port, _quiet=True)
+        return 0
     except Exception as e:
         print(f"ERROR: {e}")
-        sys.exit(1)
+        return 1
+
+if __name__ == "__main__":
+    sys.exit(main())

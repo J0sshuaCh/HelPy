@@ -114,11 +114,9 @@ class LlmClient:
 
         self._inference_port = 5555
         
-        # En PyInstaller, el servidor es un ejecutable separado
+        # En PyInstaller, el mismo ejecutable arranca el servidor mediante el flag --inference-server
         if getattr(sys, 'frozen', False):
-            # En modo onedir, el servidor está dentro del bundle dist/HelPy/
-            executable = Path(sys._MEIPASS).parent / "inference_server.exe"
-            cmd = [str(executable)]
+            cmd = [sys.executable, "--inference-server"]
         else:
             # En desarrollo, usamos el script python
             python_exe = sys.executable
