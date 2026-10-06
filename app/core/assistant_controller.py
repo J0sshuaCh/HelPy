@@ -175,6 +175,11 @@ class AssistantController:
 
     def cleanup(self):
         self.transcriber.stop()
+        if hasattr(self, "llm") and self.llm:
+            try:
+                self.llm._stop_inference_server()
+            except Exception:
+                pass
 
     def _handle_text(self, origin: str, text: str):
         if self._on_result_callback:

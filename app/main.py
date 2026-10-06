@@ -98,6 +98,8 @@ def main():
     sys.exit(app.exec_())
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.freeze_support()
     if "--inference-server" in sys.argv:
         server_args = [arg for arg in sys.argv[1:] if arg != "--inference-server"]
         from app.core.inference_server import main as run_inference_server
