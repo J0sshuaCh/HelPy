@@ -58,23 +58,21 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host ""
 Write-Host "Build completed!" -ForegroundColor Green
-$outputDir = Join-Path $DistDir "HelPy"
-Write-Host "Output: $outputDir" -ForegroundColor Cyan
 
-$exePath = Join-Path $outputDir "HelPy.exe"
+$exePath = Join-Path $DistDir "HelPy.exe"
+if (-not (Test-Path $exePath)) {
+    # Fallback por si PyInstaller lo colocó en subcarpeta
+    $exePath = Join-Path (Join-Path $DistDir "HelPy") "HelPy.exe"
+}
+
 if (Test-Path $exePath) {
     $size = (Get-Item $exePath).Length / 1MB
-    $totalSize = (Get-ChildItem -Recurse $outputDir | Measure-Object -Property Length -Sum).Sum / 1MB
-    Write-Host "HelPy.exe: $([math]::Round($size, 1)) MB" -ForegroundColor Gray
-    Write-Host "Total: $([math]::Round($totalSize, 1)) MB" -ForegroundColor Gray
+    Write-Host "Ejecutable único generado con éxito:" -ForegroundColor Cyan
+    Write-Host "  Ruta: $exePath" -ForegroundColor Cyan
+    Write-Host "  Tamaño: $([math]::Round($size, 1)) MB" -ForegroundColor Gray
+} else {
+    Write-Host "ADVERTENCIA: No se encontró HelPy.exe en $DistDir" -ForegroundColor Yellow
 }
 
 Write-Host ""
-# Limpiar el inference_server.exe duplicado del root de dist/
-$rootServerExe = Join-Path $DistDir "inference_server.exe"
-if (Test-Path $rootServerExe) {
-    Remove-Item -Force $rootServerExe
-    Write-Host "Cleaned root inference_server.exe (duplicate)" -ForegroundColor Yellow
-}
-
 Write-Host "Done!" -ForegroundColor Cyan
