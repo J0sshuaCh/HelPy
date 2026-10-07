@@ -11,9 +11,12 @@ HWID_SALT = "HelPy-HWID-Salt-v1"
 def _get_raw_system_identifiers() -> str:
     """
     Obtiene identificadores estables del sistema en Windows.
-    Utiliza el MachineGuid de Windows si está disponible, con fallbacks robustos.
+    Utiliza el MachineGuid de Windows como ancla principal inmutable,
+    combinado con la identidad del procesador.
+    No depende de adaptadores de red (MAC) para evitar variaciones por WiFi/VPN/Ethernet.
     """
     parts = []
+    guid = None
 
     # 1. Windows MachineGuid vía registro (único, persistente por instalación)
     if sys.platform == "win32":
@@ -25,10 +28,11 @@ def _get_raw_system_identifiers() -> str:
                 0,
                 winreg.KEY_READ | winreg.KEY_WOW64_64KEY
             )
-            guid, _ = winreg.QueryValueEx(key, "MachineGuid")
+            guid_val, _ = winreg.QueryValueEx(key, "MachineGuid")
             winreg.CloseKey(key)
-            if guid:
-                parts.append(str(guid).strip().lower())
+            if guid_val:
+                guid = str(guid_val).strip().lower()
+                parts.append(guid)
         except Exception:
             pass
 
@@ -39,17 +43,11 @@ def _get_raw_system_identifiers() -> str:
     else:
         parts.append(platform.processor() or platform.machine())
 
-    # 3. MAC address física o ID de nodo (fallback adicional)
-    try:
-        node_id = hex(uuid.getnode())
-        parts.append(node_id)
-    except Exception:
-        pass
-
-    # 4. Nombre de la máquina
-    computer_name = os.environ.get("COMPUTERNAME", platform.node())
-    if computer_name:
-        parts.append(computer_name.strip())
+    # 3. Fallback adicional solo si MachineGuid no estuvo disponible
+    if not guid:
+        computer_name = os.environ.get("COMPUTERNAME", platform.node())
+        if computer_name:
+            parts.append(computer_name.strip())
 
     return "|".join(parts)
 
