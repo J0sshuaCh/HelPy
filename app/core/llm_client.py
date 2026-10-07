@@ -152,9 +152,12 @@ class LlmClient:
 
     def clear_context(self):
         self._context_text = ""
+        from app.core.micro_rag import get_micro_rag
+        get_micro_rag().clear()
 
     def has_context(self) -> bool:
-        return bool(self._context_text)
+        from app.core.micro_rag import get_micro_rag
+        return bool(self._context_text) or get_micro_rag().has_index
 
     def set_system_prompt(self, prompt: Optional[str]):
         self._custom_system_prompt = prompt.strip() if prompt else None
@@ -163,9 +166,10 @@ class LlmClient:
         return self._context_text
 
     def _get_system_prompt(self) -> str:
+        has_ctx = self.has_context()
         if self._custom_system_prompt:
             base = self._custom_system_prompt
-            if self._context_text:
+            if has_ctx:
                 return (
                     f"{base}\n\nUsa el contexto de referencia proporcionado como fuente prioritaria "
                     "para responder con precisión técnica."
@@ -174,7 +178,7 @@ class LlmClient:
 
         return (
             "Eres un asistente virtual útil, amigable y que responde en español de forma concisa."
-            if not self._context_text
+            if not has_ctx
             else "Eres un asistente virtual que responde preguntas en español de forma concisa. Usa el contexto proporcionado como guía para mantener las respuestas relacionadas al tema, pero puedes usar tu propio conocimiento para responder."
         )
 
@@ -197,9 +201,21 @@ class LlmClient:
         self._cache.clear()
 
     def _build_prompt(self, prompt: str) -> str:
-        if self._context_text:
+        from app.core.micro_rag import get_micro_rag
+        rag = get_micro_rag()
+
+        contexto_a_usar = ""
+        if rag.has_index:
+            # Recuperar los fragmentos más afines a la pregunta usando BM25
+            contexto_a_usar = rag.get_relevant_context(prompt, max_chars=2500, top_k=4)
+
+        if not contexto_a_usar and self._context_text:
+            # Fallback al texto plano si el índice RAG no produjo resultados o no está activo
+            contexto_a_usar = self._context_text
+
+        if contexto_a_usar:
             return (
-                f"Contexto de referencia:\n{self._context_text}\n\n"
+                f"Contexto de referencia:\n{contexto_a_usar}\n\n"
                 f"Pregunta:\n{prompt}"
             )
         return prompt
