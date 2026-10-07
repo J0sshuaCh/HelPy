@@ -314,6 +314,45 @@ def normalizar_tema(nombre):
         return nombre
     return nombre.replace(" (Clasico)", " (Clásico)")
 
+
+def apply_combo_popup_style(combo_box, tema_nombre):
+    """Aplica el estilo del popup directamente al view() del QComboBox.
+
+    En Windows, el popup del QComboBox es una ventana nativa independiente
+    que no siempre hereda el stylesheet del widget padre. Este helper fuerza
+    el estilo correcto directamente en el QAbstractItemView del combo.
+    """
+    tema_nombre = normalizar_tema(tema_nombre)
+    t = PALETAS.get(tema_nombre, PALETAS["Slate Minimalist (Clásico)"])
+    acento_boton = _acento_para_boton(t.get("acento_solido", t["acento"]))
+    view = combo_box.view()
+    if view is None:
+        return
+    view.setStyleSheet(f"""
+        QAbstractItemView {{
+            background-color: {t['fondo_input']};
+            color: {t['texto']};
+            border: 1px solid {t['borde']};
+            border-radius: 4px;
+            padding: 2px;
+            outline: 0px;
+            selection-background-color: {acento_boton};
+            selection-color: #FFFFFF;
+        }}
+        QAbstractItemView::item {{
+            background-color: {t['fondo_input']};
+            color: {t['texto']};
+            padding: 4px 8px;
+            min-height: 24px;
+        }}
+        QAbstractItemView::item:selected,
+        QAbstractItemView::item:hover {{
+            background-color: {acento_boton};
+            color: #FFFFFF;
+        }}
+    """)
+
+
 def _contraste_con_blanco(hex_color):
     """Contraste WCAG de un color contra blanco (4.5:1 para texto normal)."""
     def _lineal(c):
@@ -410,6 +449,13 @@ def obtener_qss(tema_nombre):
     # El botón primario usa el rol de relleno, con garantía de contraste >= 4.5:1
     # contra texto blanco en cualquier paleta.
     acento_boton = _acento_para_boton(acento_solido)
+    # Color de texto del botón primario: blanco si contrasta suficiente, negro si no.
+    # _acento_para_boton ya garantiza contraste >= 4.5 vs blanco, pero elegimos
+    # dinámicamente para mayor robustez y legibilidad visual.
+    _ratio_vs_blanco = _contraste_con_blanco(acento_boton)
+    _ratio_vs_negro  = (acento_boton and
+                        _contraste(acento_boton, "#000000") or 1)
+    texto_boton = "#FFFFFF" if _ratio_vs_blanco >= _ratio_vs_negro else "#1A1A1A"
     # Tinta de hover para controles secundarios: borde/texto legible, sin relleno de acento.
     tinta_hover = _tinta_hover(t)
     # Rojo semáforo del indicador de grabación, alineado con el VU meter por tema.
@@ -491,8 +537,22 @@ def obtener_qss(tema_nombre):
             background-color: {t['fondo_input']};
             color: {t['texto']};
             border: 1px solid {t['borde']};
+            border-radius: 4px;
+            padding: 2px;
+            outline: 0px;
             selection-background-color: {acento_boton};
             selection-color: #FFFFFF;
+        }}
+        QComboBox QAbstractItemView::item {{
+            background-color: {t['fondo_input']};
+            color: {t['texto']};
+            padding: 4px 8px;
+            min-height: 24px;
+        }}
+        QComboBox QAbstractItemView::item:selected,
+        QComboBox QAbstractItemView::item:hover {{
+            background-color: {acento_boton};
+            color: #FFFFFF;
         }}
         QPushButton {{
             background-color: {t['fondo']};
@@ -511,11 +571,18 @@ def obtener_qss(tema_nombre):
             color: {t['texto_secundario']};
             border: 1px solid {t['borde']};
         }}
-        #sectionToggle, #edgeButton, #modeButton {{
+        #sectionToggle, #modeButton {{
             background-color: {t['fondo']};
             color: {t['texto']};
             border: 1px solid {t['borde']};
             border-radius: 8px;
+        }}
+        #edgeButton {{
+            background-color: {t['fondo']};
+            color: {t['texto']};
+            border: 1px solid {t['borde']};
+            border-radius: 8px;
+            padding: 0px;
         }}
         #sectionToggle:hover, #edgeButton:hover, #modeButton:hover {{
             background-color: {t['fondo']};
@@ -536,7 +603,7 @@ def obtener_qss(tema_nombre):
         QScrollBar::handle:vertical {{ background: {t['borde']}; border-radius: 4px; }}
         QSlider::groove:horizontal {{ background: {t['borde']}; height: 4px; border-radius: 2px; }}
         QSlider::handle:horizontal {{ background: {t['resaltado']}; border-radius: 7px; width: 14px; height: 14px; }}
-        #onboardingDialog {{
+        #onboardingDialog, #activationDialog {{
             background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
                 stop:0 {t['fondo']}, stop:1 {t['fondo_input']});
             border: 1px solid {t['borde']};
@@ -555,7 +622,7 @@ def obtener_qss(tema_nombre):
         }}
         #saveAIButton, #saveButton, #recordButton {{
             background-color: {acento_boton};
-            color: #FFFFFF;
+            color: {texto_boton};
             font-weight: bold;
             border: 1px solid {acento_boton};
             border-radius: 8px;
@@ -563,6 +630,7 @@ def obtener_qss(tema_nombre):
         }}
         #saveAIButton:hover, #saveButton:hover, #recordButton:hover {{
             background-color: {acento_boton};
+            color: {texto_boton};
             border-color: {t['resaltado']};
         }}
         #saveAIButton:disabled, #saveButton:disabled, #recordButton:disabled {{

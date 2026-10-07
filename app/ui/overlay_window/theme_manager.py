@@ -1,6 +1,6 @@
-from PyQt5.QtWidgets import QApplication
+from PyQt5.QtWidgets import QApplication, QComboBox
 from PyQt5.QtGui import QColor
-from app.ui.themes import PALETAS, obtener_qss, normalizar_tema
+from app.ui.themes import PALETAS, obtener_qss, normalizar_tema, apply_combo_popup_style
 from app.ui.shared.icons import set_icon_color
 
 class ThemeManager:
@@ -56,3 +56,10 @@ class ThemeManager:
         for widget in QApplication.topLevelWidgets():
             if hasattr(widget, "cambiar_tema_interfaz") and widget != self.main_window:
                 widget.cambiar_tema_interfaz(nombre_tema)
+
+        # Aplicar estilo de popup a todos los combos de todas las ventanas top-level.
+        # En Windows el popup del QComboBox es una ventana nativa que puede ignorar
+        # el stylesheet del widget padre; hay que forzarlo en el view() directamente.
+        for widget in QApplication.topLevelWidgets():
+            for combo in widget.findChildren(QComboBox):
+                apply_combo_popup_style(combo, nombre_tema)

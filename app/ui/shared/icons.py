@@ -23,7 +23,9 @@ def get_icon(name: str) -> QIcon:
     else:
         with open(path, 'r', encoding='utf-8') as f:
             svg_content = f.read()
-        colored_svg = svg_content.replace('stroke="#ffffff"', f'stroke="{_icon_color}"')
+        colored_svg = (svg_content
+                       .replace('stroke="#ffffff"', f'stroke="{_icon_color}"')
+                       .replace('fill="#ffffff"', f'fill="{_icon_color}"'))
         renderer = QSvgRenderer(colored_svg.encode('utf-8'))
         pixmap = QPixmap(24, 24)
         pixmap.fill(Qt.transparent)

@@ -112,6 +112,7 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
         apply_window_size(self, max_width_ratio=0.45, max_pixels=640)
         
         self.show()
+        self.container.adjustSize()
         self.adjustSize()
         self.update_position()
         self.position_bar.set_active_position(self.position_mode)
@@ -238,6 +239,8 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
         self.text_display.reload_icons()
         self.recording_panel.refresh_hotkey_tooltips()
         self.header_area.refresh_hotkey_tooltips()
+        if hasattr(self, "context_panel") and hasattr(self.context_panel, "reload_icons"):
+            self.context_panel.reload_icons()
         if hasattr(self, "preferences_dialog"):
             self.preferences_dialog.reload_icons()
 

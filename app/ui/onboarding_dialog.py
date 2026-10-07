@@ -14,7 +14,8 @@ from PyQt5.QtWidgets import (
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QFont
 from app.ui.shared import get_icon, ui_settings, DragMixin
-from app.ui.themes import obtener_qss
+from app.ui.shared.icons import set_icon_color
+from app.ui.themes import PALETAS, obtener_qss, normalizar_tema, apply_combo_popup_style
 from app.utils.path_utils import writable_config_path
 from app.ui.overlay_window.hotkeys import HOTKEY_DESCRIPTIONS
 from app.ui.shared.hotkeys_display import get_hotkey_display
@@ -64,7 +65,7 @@ class OnboardingDialog(DragMixin, QDialog):
         self.setWindowIcon(get_color_logo_icon(64))
         self.setObjectName("onboardingDialog")
         self._current_step = 0
-        self._tema_actual = ui_settings.get("tema", TEMA_POR_DEFECTO)
+        self._tema_actual = normalizar_tema(ui_settings.get("tema", TEMA_POR_DEFECTO))
         self._step_icons = []
 
         self._load_existing_config()
@@ -87,15 +88,19 @@ class OnboardingDialog(DragMixin, QDialog):
     # ------------------------------------------------------------------
 
     def _aplicar_tema(self):
+        theme_data = PALETAS.get(self._tema_actual, PALETAS["Slate Minimalist (Clásico)"])
+        set_icon_color(theme_data["texto"])
         self.setStyleSheet(obtener_qss(self._tema_actual))
         if hasattr(self, 'title_label'):
             from app.ui.shared.icons import get_logo_pixmap
             self.title_label.setPixmap(get_logo_pixmap(200, 110))
         for label, icon_name in self._step_icons:
             label.setPixmap(get_icon(icon_name).pixmap(28, 28))
+        for combo in self.findChildren(QComboBox):
+            apply_combo_popup_style(combo, self._tema_actual)
 
     def cambiar_tema_interfaz(self, nombre_tema: str):
-        self._tema_actual = nombre_tema
+        self._tema_actual = normalizar_tema(nombre_tema)
         self._aplicar_tema()
 
     def _center_on_screen(self):

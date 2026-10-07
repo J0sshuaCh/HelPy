@@ -2,7 +2,10 @@
 Diálogo de preferencias no-modal: edición de IA, apariencia y atajos,
 con sidebar de navegación estilo panel de preferencias moderno.
 """
-from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QFrame, QLabel, QScrollArea, QSizePolicy, QButtonGroup
+from PyQt5.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QFrame,
+    QLabel, QScrollArea, QSizePolicy, QButtonGroup, QComboBox
+)
 from PyQt5.QtCore import Qt, QSize
 from PyQt5.QtGui import QColor, QIcon
 
@@ -193,19 +196,31 @@ class PreferencesDialog(DragMixin, QWidget):
             return
         nombre_tema = normalizar_tema(nombre_tema)
         self.setStyleSheet(obtener_qss(nombre_tema))
+        if hasattr(self, "logo_label"):
+            self.logo_label.setPixmap(get_logo_pixmap(38, 20))
+        self.reload_icons()
         theme_data = PALETAS.get(nombre_tema, PALETAS["Slate Minimalist (Clásico)"])
         color = QColor(theme_data["resaltado"])
         for attr in ("save_spinner", "download_spinner"):
             spinner = getattr(self.panel, attr, None)
             if spinner is not None:
                 spinner.set_color(color)
+        from app.ui.themes import apply_combo_popup_style
+        for combo in self.findChildren(QComboBox):
+            apply_combo_popup_style(combo, nombre_tema)
+        if hasattr(self, "license_panel"):
+            self.license_panel.cambiar_tema_interfaz(nombre_tema)
 
     def reload_icons(self):
         self.close_btn.setIcon(get_icon("close"))
         if hasattr(self.panel, "reload_icons"):
             self.panel.reload_icons()
+        if hasattr(self, "license_panel"):
+            self.license_panel.reload_icons()
 
     def show_preferences(self):
+        tema = normalizar_tema(self.panel.settings.get("tema", "Slate Minimalist (Clásico)"))
+        self.cambiar_tema_interfaz(tema)
         self.show()
         self.raise_()
         self.activateWindow()

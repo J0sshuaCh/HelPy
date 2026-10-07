@@ -217,6 +217,8 @@ class AIConfigPanel(QFrame):
         self.llm_toggle_button.setIcon(get_icon("expand") if self.llm_config_collapsed else get_icon("collapse"))
         self.apariencia_toggle_button.setIcon(
             get_icon("expand") if self.apariencia_config_collapsed else get_icon("collapse"))
+        self.hotkey_toggle_button.setIcon(
+            get_icon("expand") if self.hotkey_config_collapsed else get_icon("collapse"))
 
     def toggle_llm_config(self):
         self.llm_config_collapsed = not self.llm_config_collapsed
@@ -246,6 +248,8 @@ class AIConfigPanel(QFrame):
         self.apariencia_config_body.setVisible(not self.apariencia_config_collapsed)
         self.apariencia_toggle_button.setIcon(
             get_icon("expand") if self.apariencia_config_collapsed else get_icon("collapse"))
+        self.hotkey_toggle_button.setIcon(
+            get_icon("expand") if self.hotkey_config_collapsed else get_icon("collapse"))
         if self.parentWidget() and hasattr(self.parentWidget(), "adjustSize"):
             self.parentWidget().adjustSize()
         window = self.window()
