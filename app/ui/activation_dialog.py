@@ -14,8 +14,8 @@ from PyQt5.QtGui import QFont
 from app.core.hardware_id import get_machine_id
 from app.core.license_manager import license_manager
 from app.ui.shared import get_icon, ui_settings, DragMixin
-from app.ui.shared.icons import get_color_logo_icon, get_logo_pixmap
-from app.ui.themes import obtener_qss
+from app.ui.shared.icons import get_color_logo_icon, get_logo_pixmap, set_icon_color
+from app.ui.themes import PALETAS, obtener_qss, normalizar_tema
 
 TEMA_POR_DEFECTO = "Slate Minimalist (Clásico)"
 
@@ -32,7 +32,7 @@ class ActivationDialog(DragMixin, QDialog):
         self.setWindowIcon(get_color_logo_icon(64))
         self.setObjectName("activationDialog")
 
-        self._tema_actual = ui_settings.get("tema", TEMA_POR_DEFECTO)
+        self._tema_actual = normalizar_tema(ui_settings.get("tema", TEMA_POR_DEFECTO))
         self._hwid = get_machine_id()
         self.activated_payload = None
 
@@ -41,7 +41,22 @@ class ActivationDialog(DragMixin, QDialog):
         self._center_on_screen()
 
     def _aplicar_tema(self):
+        theme_data = PALETAS.get(self._tema_actual, PALETAS["Slate Minimalist (Clásico)"])
+        set_icon_color(theme_data["texto"])
         self.setStyleSheet(obtener_qss(self._tema_actual))
+        if hasattr(self, "logo_label"):
+            self.logo_label.setPixmap(get_logo_pixmap(64, 40))
+        self.reload_icons()
+
+    def reload_icons(self):
+        if hasattr(self, "close_btn"):
+            self.close_btn.setIcon(get_icon("close"))
+        if hasattr(self, "copy_hwid_btn"):
+            self.copy_hwid_btn.setIcon(get_icon("copy"))
+
+    def cambiar_tema_interfaz(self, nombre_tema: str):
+        self._tema_actual = normalizar_tema(nombre_tema)
+        self._aplicar_tema()
 
     def _center_on_screen(self):
         screen = QApplication.primaryScreen().availableGeometry()
@@ -122,7 +137,8 @@ class ActivationDialog(DragMixin, QDialog):
         hwid_box_layout.addLayout(hwid_input_row)
 
         hwid_hint = QLabel("Proporciona este código al administrador si tu clave requiere vinculación a este equipo.", self)
-        hwid_hint.setStyleSheet("font-size: 10px; color: #888888;")
+        hwid_hint.setObjectName("metaLabel")
+        hwid_hint.setStyleSheet("font-size: 10px;")
         hwid_box_layout.addWidget(hwid_hint)
 
         container_layout.addWidget(hwid_box)
@@ -157,7 +173,6 @@ class ActivationDialog(DragMixin, QDialog):
 
         self.activate_btn = QPushButton("Activar HelPy", self)
         self.activate_btn.setObjectName("recordButton")  # toma estilo destacado del tema
-        self.activate_btn.setIcon(get_icon("check"))
         self.activate_btn.clicked.connect(self._on_activate_clicked)
         button_row.addWidget(self.activate_btn)
 
@@ -185,7 +200,10 @@ class ActivationDialog(DragMixin, QDialog):
             expiry = payload.get("expiry", "never")
             exp_text = "vitalicia" if expiry == "never" else f"válida hasta el {expiry}"
 
-            self.status_msg.setStyleSheet("color: #4ade80; font-weight: bold; font-size: 11px;")
+            es_claro = "(Claro)" in self._tema_actual
+            color_ok = "#166534" if es_claro else "#4ade80"
+
+            self.status_msg.setStyleSheet(f"color: {color_ok}; font-weight: bold; font-size: 11px;")
             self.status_msg.setText(f"✓ ¡Activación exitosa para {user_name}! ({exp_text})")
             self.status_msg.setVisible(True)
 
@@ -196,6 +214,8 @@ class ActivationDialog(DragMixin, QDialog):
             self._show_error(msg)
 
     def _show_error(self, message: str):
-        self.status_msg.setStyleSheet("color: #f87171; font-weight: bold; font-size: 11px;")
+        es_claro = "(Claro)" in self._tema_actual
+        color_err = "#991B1B" if es_claro else "#f87171"
+        self.status_msg.setStyleSheet(f"color: {color_err}; font-weight: bold; font-size: 11px;")
         self.status_msg.setText(f"✕ {message}")
         self.status_msg.setVisible(True)

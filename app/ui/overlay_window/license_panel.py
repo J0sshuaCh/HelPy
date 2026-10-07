@@ -20,6 +20,8 @@ class LicenseInfoPanel(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("licenseInfoPanel")
+        self._tema_actual = None
+        self._license_valid = False
         self._init_ui()
         self.refresh_license_info()
 
@@ -47,9 +49,9 @@ class LicenseInfoPanel(QWidget):
         card_layout.setContentsMargins(16, 14, 16, 14)
         card_layout.setSpacing(10)
 
-        # Fila: Estado de la licencia
+        # Fila: Estado de la licencia (color se gestiona via _update_status_colors)
         self.status_label = QLabel(self.card)
-        self.status_label.setStyleSheet("font-size: 13px; font-weight: bold;")
+        self.status_label.setObjectName("licenseStatusLabel")
         card_layout.addWidget(self.status_label)
 
         # Fila: Titular
@@ -108,6 +110,50 @@ class LicenseInfoPanel(QWidget):
         action_row.addStretch(1)
         layout.addLayout(action_row)
 
+    # ------------------------------------------------------------------
+    # Tema
+    # ------------------------------------------------------------------
+
+    def reload_icons(self):
+        """Recarga los iconos de los botones con el color del tema actual."""
+        self.copy_hwid_btn.setIcon(get_icon("copy"))
+        self.renew_btn.setIcon(get_icon("refresh"))
+
+    def cambiar_tema_interfaz(self, nombre_tema):
+        """Llamado por ThemeManager/PreferencesDialog al cambiar el tema global."""
+        self._tema_actual = nombre_tema
+        self.reload_icons()
+        self._update_status_colors()
+
+    def _update_status_colors(self):
+        """Aplica colores adaptados al tema para el estado de licencia.
+
+        Los colores verde/rojo son hardcodeados en refresh_license_info, pero
+        en temas claros los tonos de baja luminancia son ilegibles sobre fondo
+        blanco. Este método los sobreescribe con variantes de alto contraste.
+        """
+        from app.ui.themes import normalizar_tema
+        tema = normalizar_tema(self._tema_actual or "Slate Minimalist (Clásico)")
+        es_claro = "(Claro)" in tema
+
+        # Verde AA sobre fondo claro (#166534 ~7:1) y neon sobre fondo oscuro
+        color_ok  = "#166534" if es_claro else "#4ade80"
+        # Rojo AA sobre fondo claro (#991B1B ~7:1) y coral sobre fondo oscuro
+        color_err = "#991B1B" if es_claro else "#f87171"
+
+        if self._license_valid:
+            self.status_label.setStyleSheet(
+                f"color: {color_ok}; font-size: 13px; font-weight: bold;"
+            )
+        else:
+            self.status_label.setStyleSheet(
+                f"color: {color_err}; font-size: 13px; font-weight: bold;"
+            )
+
+    # ------------------------------------------------------------------
+    # Lógica
+    # ------------------------------------------------------------------
+
     def _copy_hwid(self):
         clipboard = QApplication.clipboard()
         clipboard.setText(get_machine_id())
@@ -117,11 +163,10 @@ class LicenseInfoPanel(QWidget):
     def refresh_license_info(self):
         """Lee el estado actual de la licencia y actualiza las etiquetas."""
         is_valid, msg, payload = license_manager.load_stored_license()
+        self._license_valid = is_valid and bool(payload)
 
         if is_valid and payload:
             self.status_label.setText("● Estado: Licencia Activa y Verificada")
-            self.status_label.setStyleSheet("color: #4ade80; font-size: 13px; font-weight: bold;")
-
             user = payload.get("user", "Usuario")
             self.user_label.setText(f"Titular: {user}")
 
@@ -138,11 +183,13 @@ class LicenseInfoPanel(QWidget):
             self.deactivate_btn.setEnabled(True)
         else:
             self.status_label.setText("● Estado: Sin licencia activa o expirada")
-            self.status_label.setStyleSheet("color: #f87171; font-size: 13px; font-weight: bold;")
             self.user_label.setText("Titular: No registrado")
             self.plan_label.setText("Nivel de Plan: Ninguno")
             self.expiry_label.setText(f"Detalle: {msg}")
             self.deactivate_btn.setEnabled(False)
+
+        # Aplicar color correcto según tema (o fallback oscuro si aún no hay tema)
+        self._update_status_colors()
 
     def _open_activation_dialog(self):
         from app.ui.activation_dialog import ActivationDialog
