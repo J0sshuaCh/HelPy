@@ -165,7 +165,25 @@ class DualChannelTranscriber:
         if device_index is None:
             device_index = sd.default.device[0]
 
-        device_info = sd.query_devices(device_index)
+        try:
+            device_info = sd.query_devices(device_index)
+            if device_info.get("max_input_channels", 0) <= 0:
+                raise ValueError("No input channels")
+        except Exception:
+            logger.warning("[YO] Dispositivo mic %s no válido, buscando predeterminado", device_index)
+            device_index = sd.default.device[0]
+            try:
+                device_info = sd.query_devices(device_index)
+            except Exception:
+                device_info = None
+                for i, d in enumerate(sd.query_devices()):
+                    if d.get("max_input_channels", 0) > 0:
+                        device_index = i
+                        device_info = d
+                        break
+                if device_info is None:
+                    raise RuntimeError("El dispositivo de micrófono no tiene canales de entrada")
+
         hostapis = sd.query_hostapis()
         api_name = hostapis[device_info.get("hostapi", 0)].get("name", "?")
 
