@@ -46,6 +46,7 @@ hiddenimports = [
     "ssl",
     "faster_whisper",
     "ctranslate2",
+    "cryptography",
     "app.core.inference_server",
 ]
 

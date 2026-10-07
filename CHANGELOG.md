@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-10-06
+
+### Added
+- **Sistema de activación y licenciamiento criptográfico**:
+  - **Generador de huella digital de hardware (HWID)**: identificación determinista y consistente de la máquina mediante características de hardware (CPU, placa base y UUID del sistema) en `app.core.hardware_id`.
+  - **Validador Ed25519 y gestor de licencias**: verificación asimétrica mediante firma digital de clave pública en `app.core.license_manager`, con tokens prefijados `HELPY-`, soporte para vencimientos (`never` o fecha `YYYY-MM-DD`), planes (`pro`, `enterprise`, etc.) y comodines de máquina. Persistencia de licencias locales en `%APPDATA%\helpy\license.json`.
+  - **Gatekeeper y diálogo de activación visual**: pantalla de activación inicial (`app.ui.activation_dialog`) que valida la licencia al arrancar y bloquea el acceso si la máquina no cuenta con una licencia válida instalada, facilitando el copiado del HWID al portapapeles y la activación directa.
+  - **Pestaña de licencia en diálogo de Preferencias**: panel interactivo (`app.ui.overlay_window.license_panel`) con detalles de titular, plan, vencimiento, estado en tiempo real y flujo de renovación o actualización de clave.
+  - **Generador administrativo de licencias (`scripts/generate_key.py`)**: utilidad CLI para emitir, firmar, validar licencias e inspeccionar pares de claves Ed25519.
+- **Unificación de binarios bajo ejecutable único**:
+  - Integración del subproceso de inferencia local dentro de la misma aplicación principal mediante el selector CLI `--inference-server` (`app.main`, `app.core.inference_server`, `app.core.llm_client`).
+- **Herramienta de benchmark de rendimiento**: script `scripts/benchmark_runtime.py` para medir latencias de inicialización, consumo de memoria y tiempos de respuesta.
+- **Pruebas unitarias de licenciamiento y CLI**: cobertura completa con nuevos tests para HWID (`test_hardware_id`), validación de licencias (`test_license_manager`), diálogo de activación (`test_activation_dialog`), panel de preferencias (`test_preferences_license`) y despacho de CLI (`test_cli_dispatch`).
+
+### Changed
+- **Empaquetado standalone single-file**: reconfiguración de `helpy.spec` y del script de compilación `scripts/build.ps1` para generar un ejecutable único standalone `HelPy.exe` en lugar de una distribución dispersa en carpetas.
+- **Flujo de empaquetado en CI (`release.yml`)**: compatibilidad con binarios standalone y directorios en la compresión de artefactos zip de GitHub Actions.
+
+### Fixed
+- **Posicionamiento inicial en arranque**: colocación automática del guion a la izquierda y del overlay a la derecha al iniciar la aplicación, corrigiendo coordenadas multi-monitor con márgenes respecto al monitor principal.
+- **Apagado limpio del servidor de inferencia**: inclusión de `freeze_support` y parada garantizada de subprocesos en segundo plano al cerrar la aplicación.
+
 ## [0.7.8] - 2026-10-05
 
 ### Fixed
