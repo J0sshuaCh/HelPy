@@ -21,6 +21,7 @@ class LlmClient:
         self.client = None
         self.model_id: Optional[str] = None
         self._context_text: str = ""
+        self._custom_system_prompt: Optional[str] = None
         self._inference_process = None
         self._inference_port = None
         self._local_error: Optional[str] = None
@@ -155,7 +156,22 @@ class LlmClient:
     def has_context(self) -> bool:
         return bool(self._context_text)
 
+    def set_system_prompt(self, prompt: Optional[str]):
+        self._custom_system_prompt = prompt.strip() if prompt else None
+
+    def get_context(self) -> str:
+        return self._context_text
+
     def _get_system_prompt(self) -> str:
+        if self._custom_system_prompt:
+            base = self._custom_system_prompt
+            if self._context_text:
+                return (
+                    f"{base}\n\nUsa el contexto de referencia proporcionado como fuente prioritaria "
+                    "para responder con precisión técnica."
+                )
+            return base
+
         return (
             "Eres un asistente virtual útil, amigable y que responde en español de forma concisa."
             if not self._context_text
