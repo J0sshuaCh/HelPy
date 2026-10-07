@@ -9,6 +9,7 @@ from PyQt5.QtCore import pyqtSignal, QSize, Qt
 from app.utils.text_extractor import extraer_texto
 from app.core.llm_client import get_llm_client
 from app.core.preset_manager import get_preset_manager
+from app.core.micro_rag import get_micro_rag
 from app.ui.overlay_window.ui.preset_dialog import PresetEditorDialog
 from app.ui.shared import get_icon
 from app.ui.shared.spinner import LoadingSpinner
@@ -221,11 +222,16 @@ class ContextPanel(QFrame):
             self._apply_current_preset()
 
     def _extract_async(self, path: str, silent_failure: bool = False):
-        """Extrae el texto de un documento en un hilo para no congelar el overlay."""
+        """Extrae el texto e indexa los fragmentos en Micro-RAG en segundo plano."""
 
         def _worker():
             try:
                 texto = extraer_texto(path)
+                rag = get_micro_rag()
+                try:
+                    rag.index_document(path)
+                except Exception:
+                    logger.warning("Fallo al crear índice Micro-RAG, operando en modo texto directo")
             except Exception:
                 logger.exception("Error al extraer el contexto")
                 self.context_failed.emit(silent_failure)
@@ -327,7 +333,13 @@ class ContextPanel(QFrame):
 
         self.path_label.setText(path)
         chars = len(texto)
-        self.status_label.setText(f"Tema: {active_name} ({chars} caracteres)")
+        rag = get_micro_rag()
+        if rag.has_index:
+            chunks_str = f"{rag.total_chunks} fragmentos indexados"
+            self.status_label.setText(f"Tema: {active_name} ({chunks_str}, {chars} car.)")
+        else:
+            self.status_label.setText(f"Tema: {active_name} ({chars} caracteres)")
+
         preview_text = texto[:200].strip()
         if len(texto) > 200:
             preview_text += "..."
