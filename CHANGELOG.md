@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-10-07
+
+### Added
+- **Motor Micro-RAG (Búsqueda semántica y recuperación contextual local)**:
+  - **Índice SQLite FTS5 en memoria**: indexación ultraligera y de alta velocidad con ranking BM25 para documentos extensos (.pdf, .md, .txt), presentaciones y guías de clase, sin requerir GPU ni dependencias externas pesadas de embeddings (`app.core.micro_rag`).
+  - **Chunking consciente de documentos**: fragmentación semántica que respeta saltos de página y cambios de diapositiva con solapamiento configurable (`chunk_overlap`) para preservar coherencia contextual.
+  - **Normalización y sanitización FTS5**: limpieza de acentos, caracteres especiales y filtrado de palabras vacías (*stop words*) en español e inglés para búsquedas multitérmino robustas.
+  - **Inyección dinámica de fragmentos en LLM**: enriquecimiento automático del prompt en `app.core.llm_client._build_prompt` con los fragmentos más afines y citas de origen (`[Pág./Diapositiva X]`), con fallback automático a texto completo si no hay coincidencias.
+  - **Indexación asíncrona no bloqueante**: procesamiento de documentos en segundo plano al cargar temas y visualización interactiva del total de fragmentos indexados en `app.ui.overlay_window.ui.context_panel`.
+  - **Suite de pruebas unitarias**: cobertura completa para sanitizado de consultas FTS5, indexación/búsqueda y flujo integrado de prompts (`tests/test_micro_rag.py`).
+- **Sistema de Presets y System Prompts Dinámicos**:
+  - **Gestor de perfiles temáticos (`PresetManager`)**: persistencia en `%APPDATA%\helpy\presets.json` con perfiles predefinidos de fábrica (*General*, *🎓 Examen / Clase*, *🎙️ Exposición / Teleprompter*, *💼 Pitch / Negocios*) en `app.core.preset_manager`.
+  - **Editor visual de presets (`PresetEditorDialog`)**: diálogo interactivo en la interfaz para crear, editar, duplicar y eliminar perfiles con system prompts y notas personalizadas.
+  - **Sincronización en caliente**: actualización inmediata del comportamiento del LLM al cambiar de preset sin reiniciar la aplicación.
+  - **Pruebas unitarias de presets**: validación de persistencia, fallback de configuración por defecto y ciclo CRUD (`tests/test_preset_manager.py`).
+- **Gestión Avanzada de Dispositivos de Audio**:
+  - **Detección y sanitización de dispositivos**: enumeración limpia y descarte de dispositivos duplicados o virtuales (CABLE Output, Stereo Mix) en `app.ui.overlay_window.device_manager`.
+  - **Pruebas unitarias de audio**: cobertura de casos de prueba para enumeración, selección y tolerancia a desconexión (`tests/test_device_manager.py`).
+
+### Changed
+- **Empaquetado de artefactos (`helpy.spec`)**: incorporación explícita de `sqlite3`, `app.core.micro_rag` y `presets.json` en los datos y módulos ocultos del empaquetado standalone con PyInstaller.
+- **Estilos y contraste de interfaz (UI/UX)**:
+  - Incremento de contraste y legibilidad en botones primarios y popups de combo box en todos los temas (`app.ui.themes`).
+  - Adaptación de colores y estilo en el diálogo de activación y panel de licencia para mantener consistencia con el tema activo.
+
+### Fixed
+- **Inmutabilidad absoluta del HWID**: generación de identificador de hardware independiente de adaptadores de red volátiles o virtuales, utilizando exclusivamente UUID del sistema/placa base y procesador en `app.core.hardware_id`.
+
 ## [0.8.0] - 2026-10-06
 
 ### Added

@@ -18,6 +18,7 @@ binaries = [
 datas = [
     ("app/assets", "app/assets"),
     ("app/config/config_template.json", "app/config"),
+    ("app/config/presets.json", "app/config"),
 ]
 
 # Hidden imports necesarios
@@ -48,6 +49,8 @@ hiddenimports = [
     "ctranslate2",
     "cryptography",
     "app.core.inference_server",
+    "app.core.micro_rag",
+    "sqlite3",
 ]
 
 a = Analysis(
