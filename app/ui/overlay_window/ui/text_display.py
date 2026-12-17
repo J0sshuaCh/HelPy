@@ -12,6 +12,11 @@ class TextDisplayPanel(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._user_scrolled_up = False
+        self._llm_raw_markdown = ""
+        self._md_render_timer = QTimer(self)
+        self._md_render_timer.setSingleShot(True)
+        self._md_render_timer.setInterval(60)
+        self._md_render_timer.timeout.connect(self._render_llm_markdown)
         
         self.layout = QVBoxLayout(self)
         self.layout.setContentsMargins(0, 0, 0, 0)
@@ -83,6 +88,49 @@ class TextDisplayPanel(QFrame):
         self.layout.addLayout(llm_header_row)
         self.layout.addWidget(self.llm_text)
     
+    def clear_llm(self):
+        """Limpia el contenido y el buffer Markdown de la respuesta de la IA."""
+        self._md_render_timer.stop()
+        self._llm_raw_markdown = ""
+        self._user_scrolled_up = False
+        self.llm_text.clear()
+
+    def append_llm_chunk(self, chunk: str):
+        """Acumula un fragmento en streaming y programa el renderizado Markdown."""
+        if not chunk:
+            self.clear_llm()
+            return
+        was_empty = not self._llm_raw_markdown
+        self._llm_raw_markdown += chunk
+        if was_empty:
+            self._render_llm_markdown()
+        elif not self._md_render_timer.isActive():
+            self._md_render_timer.start()
+
+    def set_llm_markdown(self, text: str):
+        """Renderiza el texto completo de la respuesta como Markdown."""
+        self._md_render_timer.stop()
+        self._llm_raw_markdown = text or ""
+        self._render_llm_markdown()
+
+    def _render_llm_markdown(self):
+        """Aplica el Markdown acumulado preservando la posición de scroll del usuario."""
+        scrollbar = self.llm_text.verticalScrollBar()
+        was_scrolled_up = self._user_scrolled_up
+        prev_scroll = scrollbar.value()
+        scrollbar.blockSignals(True)
+        try:
+            if self._llm_raw_markdown:
+                self.llm_text.setMarkdown(self._llm_raw_markdown)
+            else:
+                self.llm_text.clear()
+        finally:
+            scrollbar.blockSignals(False)
+        if was_scrolled_up:
+            scrollbar.setValue(min(prev_scroll, scrollbar.maximum()))
+        else:
+            scrollbar.setValue(scrollbar.maximum())
+
     def _on_scroll_changed(self, value):
         scrollbar = self.llm_text.verticalScrollBar()
         # Si el usuario está cerca del final (margen de 5px), consideramos que está abajo
@@ -110,20 +158,11 @@ class TextDisplayPanel(QFrame):
     
     def _export_conversation(self):
         transcription = self.transcription_text.toPlainText().strip()
-        llm_response = self.llm_text.toPlainText().strip()
+        llm_plain = self.llm_text.toPlainText().strip()
+        llm_md = self._llm_raw_markdown.strip() or llm_plain
         
-        if not transcription and not llm_response:
+        if not transcription and not llm_plain:
             return
-        
-        # Generar contenido
-        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        content = f"# Conversación HelPy - {timestamp}\n\n"
-        
-        if transcription:
-            content += f"## Transcripción\n\n{transcription}\n\n"
-        
-        if llm_response:
-            content += f"## Respuesta de la IA\n\n{llm_response}\n"
         
         # Guardar archivo
         default_name = f"helpy_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
@@ -140,6 +179,15 @@ class TextDisplayPanel(QFrame):
                 path += ".md"
             elif selected_filter.startswith("Texto") and not path.endswith(".txt"):
                 path += ".txt"
+
+            is_markdown = path.lower().endswith(".md")
+            llm_response = llm_md if is_markdown else llm_plain
+            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            content = f"# Conversación HelPy - {timestamp}\n\n"
+            if transcription:
+                content += f"## Transcripción\n\n{transcription}\n\n"
+            if llm_response:
+                content += f"## Respuesta de la IA\n\n{llm_response}\n"
             
             try:
                 with open(path, "w", encoding="utf-8") as f:

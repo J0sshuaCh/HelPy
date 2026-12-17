@@ -615,17 +615,11 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
             self.overlay.hide_overlay()
 
     def _set_llm_chunk_safe(self, chunk: str):
-        if not chunk:
-            self.text_display.llm_text.clear()
-            return
-        cursor = self.text_display.llm_text.textCursor()
-        cursor.movePosition(cursor.End)
-        cursor.insertText(chunk)
-        self.text_display._smart_scroll_to_bottom()
+        self.text_display.append_llm_chunk(chunk)
+        self._update_llm_height()
 
     def _set_llm_safe(self, text: str):
-        self.text_display.llm_text.setPlainText(text)
-        self.text_display._smart_scroll_to_bottom()
+        self.text_display.set_llm_markdown(text)
         self._update_llm_height()
 
     def _set_llm_error_safe(self, msg: str):
