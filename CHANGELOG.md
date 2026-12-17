@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-17
+
+### Added
+- **STT Groq Whisper gratuito (con límites)**: transcripción en la nube con `whisper-large-v3-turbo`, reutilizando la clave de Groq o un campo dedicado `groq_api_key` con fallback a `GROQ_API_KEY` (`app.utils.dual_channel_transcriber`).
+- **Catálogo de modelos GGUF locales**: Gemma 3 1B (769 MB, default ligero), Gemma 3 270M (292 MB, mínimo) y Gemma 4 E2B (2.8 GB, opcional) seleccionables desde Configurar la IA; ninguno se descarga automáticamente.
+- **Carga automática de `.env`** al iniciar la aplicación y fallback de API keys desde `GOOGLE_API_KEY` / `GROQ_API_KEY`.
+- **Respuestas de IA en Markdown**: renderizado progresivo durante streaming y exportación conservando el Markdown original en archivos `.md`.
+
+### Changed
+- **Proveedores y modelos gratuitos actualizados**: Google Gemini usa por defecto `gemini-3.5-flash-lite` (sugerencias `gemini-4-hydrogen` y `gemini-3.1-flash-lite`); Groq mantiene `openai/gpt-oss-120b` y sugiere `openai/gpt-oss-20b`.
+- **STT Google Web**: copy corregido para aclarar que es gratuito, no oficial y sin clave (ya no se presenta como Google Cloud).
+- **faster-whisper**: idioma derivado de la configuración (`es-ES` → `es`) en lugar de `"es"` fijo; modelos `medium` y `large-v3-turbo` añadidos como opciones avanzadas.
+- **UI**: ajuste de alturas de encabezados y botones compactos con tamaño mínimo de 24 px.
+- **Descarga local**: eliminado el parámetro obsoleto `local_dir_use_symlinks` en `scripts/download_model.py`.
+
+### Fixed
+- **Normalización de proveedores**: onboarding guarda claves canónicas y `LlmClient`/`startup_validator` aceptan alias históricos (`google`, `lm_studio`, `local`), corrigiendo el error “La IA no está configurada”.
+- **Persistencia de configuración**: Configurar la IA conserva claves existentes no editadas (p. ej. `base_url`).
+- **Presets de fábrica**: eliminadas rutas personales en `app/config/presets.json`.
+
 ## [0.9.0] - 2026-10-07
 
 ### Added
