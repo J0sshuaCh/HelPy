@@ -56,5 +56,4 @@ class HeaderBar:
         header_row.addWidget(window.panel_toggle_button, 0)
         header_row.addWidget(window.help_button, 0)
         header_row.addWidget(window.edge_button, 0)
-        header_widget.setFixedHeight(header_widget.sizeHint().height())
         parent_layout.addWidget(header_widget)

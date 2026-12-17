@@ -581,8 +581,10 @@ def obtener_qss(tema_nombre):
             background-color: {t['fondo']};
             color: {t['texto']};
             border: 1px solid {t['borde']};
-            border-radius: 8px;
+            border-radius: 6px;
             padding: 0px;
+            min-width: 24px;
+            min-height: 24px;
         }}
         #sectionToggle:hover, #edgeButton:hover, #modeButton:hover {{
             background-color: {t['fondo']};

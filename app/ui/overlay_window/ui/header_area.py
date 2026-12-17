@@ -68,7 +68,6 @@ class HeaderArea(QFrame):
         self.layout.addWidget(self.settings_button)
         self.layout.addWidget(self.edge_button)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.setFixedHeight(self.sizeHint().height())
 
     def set_recording(self, active: bool):
         self.recording_indicator.set_recording(active)
