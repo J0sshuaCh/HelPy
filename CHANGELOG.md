@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- **Streaming de respuestas de IA**: insertar el texto de forma incremental durante la respuesta y aplicar el renderizado Markdown una sola vez al finalizar, corrigiendo el bloqueo de la UI y la aparición de respuestas en bloques grandes (`app.ui.overlay_window.ui.text_display`).
+
 ## [0.9.5] - 2026-12-17
 
 ### Added

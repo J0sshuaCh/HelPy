@@ -121,5 +121,18 @@ class TestOverlayWindow(unittest.TestCase):
         self.assertEqual(window.text_display.llm_text.toPlainText(), "")
         self.assertEqual(window.text_display._llm_raw_markdown, "")
 
+    def test_llm_streaming_inserts_incrementally_and_final_markdown_once(self):
+        window = OverlayWindow()
+        window._set_llm_chunk_safe("")
+        window._set_llm_chunk_safe("**Hola** ")
+        window._set_llm_chunk_safe("mundo")
+        # Durante el streaming se inserta texto plano incremental (sin setMarkdown)
+        self.assertIn("**Hola** mundo", window.text_display.llm_text.toPlainText())
+        # Al finalizar se aplica el Markdown renderizado una sola vez
+        window._set_llm_safe("**Hola** mundo")
+        plain = window.text_display.llm_text.toPlainText()
+        self.assertIn("Hola mundo", plain)
+        self.assertNotIn("**", plain)
+
 if __name__ == '__main__':
     unittest.main()

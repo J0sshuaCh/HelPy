@@ -13,10 +13,6 @@ class TextDisplayPanel(QFrame):
         super().__init__(parent)
         self._user_scrolled_up = False
         self._llm_raw_markdown = ""
-        self._md_render_timer = QTimer(self)
-        self._md_render_timer.setSingleShot(True)
-        self._md_render_timer.setInterval(60)
-        self._md_render_timer.timeout.connect(self._render_llm_markdown)
         
         self.layout = QVBoxLayout(self)
         self.layout.setContentsMargins(0, 0, 0, 0)
@@ -90,26 +86,27 @@ class TextDisplayPanel(QFrame):
     
     def clear_llm(self):
         """Limpia el contenido y el buffer Markdown de la respuesta de la IA."""
-        self._md_render_timer.stop()
         self._llm_raw_markdown = ""
         self._user_scrolled_up = False
         self.llm_text.clear()
 
     def append_llm_chunk(self, chunk: str):
-        """Acumula un fragmento en streaming y programa el renderizado Markdown."""
+        """Inserta un fragmento de forma incremental (sin reparsear Markdown).
+
+        El Markdown completo se aplica una sola vez en set_llm_markdown al
+        finalizar el streaming, evitando bloquear la UI en cada token.
+        """
         if not chunk:
             self.clear_llm()
             return
-        was_empty = not self._llm_raw_markdown
         self._llm_raw_markdown += chunk
-        if was_empty:
-            self._render_llm_markdown()
-        elif not self._md_render_timer.isActive():
-            self._md_render_timer.start()
+        cursor = self.llm_text.textCursor()
+        cursor.movePosition(cursor.End)
+        cursor.insertText(chunk)
+        self._smart_scroll_to_bottom()
 
     def set_llm_markdown(self, text: str):
         """Renderiza el texto completo de la respuesta como Markdown."""
-        self._md_render_timer.stop()
         self._llm_raw_markdown = text or ""
         self._render_llm_markdown()
 

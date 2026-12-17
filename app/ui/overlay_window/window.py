@@ -616,7 +616,6 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
 
     def _set_llm_chunk_safe(self, chunk: str):
         self.text_display.append_llm_chunk(chunk)
-        self._update_llm_height()
 
     def _set_llm_safe(self, text: str):
         self.text_display.set_llm_markdown(text)
