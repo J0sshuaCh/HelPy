@@ -2,7 +2,7 @@
 
 **Asistente de voz con transcripción en tiempo real y LLM local/cloud.**
 
-Aplicación de escritorio con interfaz PyQt5 que captura audio desde micrófono y/o sistema, transcribe a texto en tiempo real mediante Google Speech Recognition, y envía el texto a un LLM para obtener respuestas. Soporta múltiples proveedores: Google Gemini, Groq, LM Studio y modelos GGUF locales vía llama.cpp.
+Aplicación de escritorio con interfaz PyQt5 que captura audio desde micrófono y/o sistema, transcribe a texto en tiempo real (Google Web Speech, Groq Whisper o faster-whisper local) y envía el texto a un LLM para obtener respuestas. Soporta proveedores gratuitos: Google Gemini, Groq, LM Studio y modelos GGUF locales vía llama.cpp.
 
 ## Capturas
 
@@ -12,8 +12,8 @@ Aplicación de escritorio con interfaz PyQt5 que captura audio desde micrófono 
 ## Características
 
 - **Transcripción en tiempo real dual**: captura simultánea o independiente de micrófono y loopback del sistema (audio interno/altavoces) con medidor de nivel VU en vivo.
-- **Múltiples motores STT**: Google Speech Recognition y Whisper local (`tiny`, `base`, `small`, etc.).
-- **Proveedores LLM flexibles**: Google Gemini, Groq, LM Studio (OpenAI-compatible) y modelos GGUF locales vía llama.cpp.
+- **Múltiples motores STT gratuitos**: Google Web Speech (sin clave), Groq Whisper en la nube (free tier) y Whisper local con faster-whisper (`tiny` por defecto, ~75 MB).
+- **Proveedores LLM gratuitos**: Google Gemini (free tier), Groq (free tier), LM Studio (local) y modelos GGUF locales vía llama.cpp, pensados para correr en laptops.
 - **Ventana overlay moderna**: siempre visible (always-on-top), sin bordes, arrastrable, con soporte de modo compacto y animación colapsable suave.
 - **Visor de guiones / Teleprompter**:
   - Compatible con archivos Markdown (`.md`), PDF (`.pdf`) y texto (`.txt`).
@@ -133,12 +133,16 @@ app/
 
 ## Proveedores LLM
 
-| Proveedor | Tipo | Requiere API key | Modelos sugeridos |
-|-----------|------|-----------------|-------------------|
-| **Google Gemini** | Cloud | Sí (`GOOGLE_API_KEY`) | `gemini-2.5-flash`, `gemini-1.5-flash` |
-| **Groq** | Cloud | Sí (`GROQ_API_KEY`) | `llama-3.3-70b-versatile`, `mixtral-8x7b-32768` |
+| Proveedor | Tipo | Requiere API key | Modelos gratuitos sugeridos (free tier) |
+|-----------|------|-----------------|------------------------------------------|
+| **Google Gemini** | Cloud | Sí (`GOOGLE_API_KEY`) | `gemini-3.5-flash-lite` (default), `gemini-4-hydrogen`, `gemini-3.1-flash-lite` |
+| **Groq** | Cloud | Sí (`GROQ_API_KEY`) | `openai/gpt-oss-120b` (default), `openai/gpt-oss-20b` |
 | **LM Studio** | Local (API) | No (opcional) | Cualquier modelo cargado localmente |
-| **Local (llama.cpp)** | Local (GGUF) | No | Modelos GGUF compatibles |
+| **Local (llama.cpp)** | Local (GGUF) | No | `gemma-3-1b-it` (769 MB, default ligero), `gemma-3-270m` (292 MB, mínimo), `gemma-4-E2B` (2.8 GB, opcional) |
+
+> Las API keys pueden guardarse en `config.json` desde **Configurar la IA** o definirse en `.env`
+> (`GOOGLE_API_KEY`, `GROQ_API_KEY`) como respaldo. El reconocimiento **Google Web** no usa clave;
+> **Groq Whisper** usa la clave gratuita de Groq (configurable aparte como `groq_api_key`).
 
 ## Construir Ejecutable
 
