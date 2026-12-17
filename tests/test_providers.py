@@ -91,7 +91,7 @@ def test_google():
         print(f"  [SKIP] variable GOOGLE_API_KEY no seteada")
         return None
     print(f"  API key: {api_key[:6]}...{api_key[-4:]}")
-    _write_config("Google", api_key, "gemini-3.1-flash-lite")
+    _write_config("Google", api_key, "gemini-3.5-flash-lite")
     result = get_llm_client().ask("Decime exactamente: 'OK'")
     if result and not result.startswith("Error"):
         print(f"  [OK] \"{result[:80]}\"")

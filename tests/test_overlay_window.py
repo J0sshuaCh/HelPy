@@ -94,5 +94,32 @@ class TestOverlayWindow(unittest.TestCase):
         window.audio_level_received.emit(0.75)
         self.assertAlmostEqual(window.recording_panel.vu_meter._level, 0.75)
 
+    def test_llm_response_renders_markdown(self):
+        window = OverlayWindow()
+        md = "### **Puntos clave**\n\n*   **Cálculo:** `activos() * ANCHO`\n*   *Nota*"
+        window._set_llm_safe(md)
+        plain = window.text_display.llm_text.toPlainText()
+        self.assertIn("Puntos clave", plain)
+        self.assertIn("Cálculo: activos() * ANCHO", plain)
+        self.assertNotIn("###", plain)
+        self.assertNotIn("**", plain)
+        self.assertEqual(window.text_display._llm_raw_markdown, md)
+
+    def test_llm_streaming_chunks_accumulate_and_render_markdown(self):
+        window = OverlayWindow()
+        window._set_llm_chunk_safe("")
+        window._set_llm_chunk_safe("### Título\n\n")
+        window._set_llm_chunk_safe("* **Item:** valor")
+        window.text_display._render_llm_markdown()
+        plain = window.text_display.llm_text.toPlainText()
+        self.assertIn("Título", plain)
+        self.assertIn("Item: valor", plain)
+        self.assertNotIn("###", plain)
+        self.assertNotIn("**", plain)
+
+        window._set_llm_chunk_safe("")
+        self.assertEqual(window.text_display.llm_text.toPlainText(), "")
+        self.assertEqual(window.text_display._llm_raw_markdown, "")
+
 if __name__ == '__main__':
     unittest.main()
