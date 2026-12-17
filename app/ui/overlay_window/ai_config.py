@@ -9,6 +9,15 @@ from PyQt5.QtWidgets import (
 )
 from PyQt5.QtCore import QTimer, pyqtSignal
 from app.core.llm_client import get_llm_client
+from app.core.providers import (
+    DEFAULT_LOCAL_MODEL,
+    DEFAULT_MODELS,
+    LOCAL_MODEL_CATALOG,
+    PROVIDER_LOCAL,
+    get_local_model,
+    normalize_provider,
+    resolve_groq_stt_key,
+)
 from app.utils.path_utils import writable_config_path
 from app.ui.themes import PALETAS, normalizar_tema
 from app.ui.shared import get_icon
@@ -33,6 +42,7 @@ class AIConfigPanel(QFrame):
         self._download_cancel_event = threading.Event()
         self._download_busy = False
         self._download_started = 0.0
+        self._last_downloaded_model = DEFAULT_LOCAL_MODEL
         self.download_finished.connect(self._on_download_finished)
         self.download_progress.connect(self._on_download_progress)
         
@@ -65,13 +75,36 @@ class AIConfigPanel(QFrame):
 
         # --- STT Config ---
         self.stt_provider_combo = QComboBox(self)
-        self.stt_provider_combo.addItems(["Google (Nube)", "Local (faster-whisper)"])
-        self.stt_provider_combo.setToolTip("Motor que convierte tu voz en texto")
+        self.stt_provider_combo.addItem("Google Web (Nube, gratis, sin clave)", "google")
+        self.stt_provider_combo.addItem("Groq Whisper (Nube, gratis con límites)", "groq")
+        self.stt_provider_combo.addItem("Local (faster-whisper)", "whisper")
+        self.stt_provider_combo.setToolTip(
+            "Motor que convierte tu voz en texto. Todas las opciones son gratuitas."
+        )
         form_layout.addRow("Transcripción de voz:", self.stt_provider_combo)
 
+        self.stt_api_key_row = QWidget(self)
+        stt_key_layout = QHBoxLayout(self.stt_api_key_row)
+        stt_key_layout.setContentsMargins(0, 0, 0, 0)
+        stt_key_label = QLabel("Clave de Groq (voz):", self)
+        stt_key_label.setObjectName("metaLabel")
+        self.stt_api_key_input = QLineEdit(self)
+        self.stt_api_key_input.setEchoMode(QLineEdit.Password)
+        self.stt_api_key_input.setPlaceholderText("gsk_... (opcional si tu IA ya usa Groq)")
+        self.stt_api_key_input.setToolTip(
+            "Clave gratuita de Groq para transcribir con Whisper en la nube. "
+            "Si tu proveedor de IA es Groq puedes dejarla vacía."
+        )
+        stt_key_layout.addWidget(stt_key_label)
+        stt_key_layout.addWidget(self.stt_api_key_input, 1)
+        form_layout.addRow("", self.stt_api_key_row)
+
         self.whisper_model_combo = QComboBox(self)
-        self.whisper_model_combo.addItems(["tiny", "base", "small"])
-        self.whisper_model_combo.setToolTip("Modelo Whisper: tiny (rápido) → small (más preciso)")
+        self.whisper_model_combo.addItems(["tiny", "base", "small", "medium", "large-v3-turbo"])
+        self.whisper_model_combo.setToolTip(
+            "Modelo Whisper local: tiny (~75 MB, recomendado para laptops), base, small; "
+            "medium y large-v3-turbo son opcionales y pesados (mejor con GPU)."
+        )
         form_layout.addRow("Modelo Whisper:", self.whisper_model_combo)
         
         # Separator
@@ -93,7 +126,7 @@ class AIConfigPanel(QFrame):
         form_layout.addRow("Clave de API:", self.api_key_input)
 
         self.model_id_input = QLineEdit(self)
-        self.model_id_input.setPlaceholderText("Opcional: openai/gpt-oss-120b")
+        self.model_id_input.setPlaceholderText("ID del modelo")
         self.model_id_input.setToolTip("ID del modelo o ruta al archivo .gguf para modo local")
         
         model_container = QWidget(self)
@@ -106,7 +139,9 @@ class AIConfigPanel(QFrame):
         self.browse_model_btn.clicked.connect(self._browse_model)
         self.download_model_btn = QPushButton("Descargar modelo", self)
         self.download_model_btn.setObjectName("downloadModelBtn")
-        self.download_model_btn.setToolTip("Descargar modelo Gemma 3 1B (769 MB)")
+        self.download_model_btn.setToolTip(
+            f"Descargar {DEFAULT_LOCAL_MODEL['name']} ({DEFAULT_LOCAL_MODEL['size']})"
+        )
         self.download_model_btn.clicked.connect(self._download_model)
         self.download_model_btn.setVisible(False)
         
@@ -116,6 +151,26 @@ class AIConfigPanel(QFrame):
         model_row.addWidget(self.download_spinner, 0)
         model_row.addWidget(self.download_model_btn, 0)
         form_layout.addRow("Modelo:", model_container)
+
+        # Catálogo de descarga local: default ligero + opciones explícitas gratuitas
+        self.local_download_row = QWidget(self)
+        local_row = QHBoxLayout(self.local_download_row)
+        local_row.setContentsMargins(0, 0, 0, 0)
+        local_label = QLabel("Descarga rápida:", self)
+        local_label.setObjectName("metaLabel")
+        self.local_model_combo = QComboBox(self)
+        for model in LOCAL_MODEL_CATALOG:
+            self.local_model_combo.addItem(model["name"], model["id"])
+        self.local_model_combo.setToolTip(
+            "Elige el modelo GGUF a descargar. El recomendado (769 MB) es el más ligero "
+            "para laptops; las otras opciones son bajo tu decisión."
+        )
+        self.local_model_combo.currentIndexChanged.connect(self._on_local_model_changed)
+        local_row.addWidget(local_label)
+        local_row.addWidget(self.local_model_combo, 1)
+        form_layout.addRow("", self.local_download_row)
+        self.local_download_row.setVisible(False)
+        self.stt_api_key_row.setVisible(False)
 
         button_row = QHBoxLayout()
         self.save_spinner = LoadingSpinner(self, size=14, line_width=2, speed=40)
@@ -207,6 +262,8 @@ class AIConfigPanel(QFrame):
         self.ai_provider_combo.currentIndexChanged.connect(self._on_ai_provider_changed)
         
         self._load_ai_settings()
+        self._on_stt_provider_changed()
+        self._on_ai_provider_changed()
         self._load_hotkey_settings()
         self._apply_llm_config_visibility()
         self._apply_apariencia_config_visibility()
@@ -335,39 +392,38 @@ class AIConfigPanel(QFrame):
     def _get_config_path(self, filename="config.json"):
         return writable_config_path(filename)
 
-    def _on_stt_provider_changed(self, index):
-        provider = self.stt_provider_combo.currentText()
-        if "Local" in provider:
-            self.whisper_model_combo.setVisible(True)
-        else:
-            self.whisper_model_combo.setVisible(False)
+    def _on_local_model_changed(self, index):
+        model = self._selected_local_model()
+        self.download_model_btn.setToolTip(f"Descargar {model['name']} ({model['size']})")
+        if self.ai_provider_combo.currentText() == "Local (llama.cpp)" and not self._download_busy:
+            self.download_model_btn.setVisible(True)
 
-    def _on_ai_provider_changed(self, index):
-        stt_provider_ui = self.stt_provider_combo.currentText()
-        stt_provider = "whisper" if "Local" in stt_provider_ui else "google"
-        whisper_model = self.whisper_model_combo.currentText()
-        provider = self.ai_provider_combo.currentText()
-        if provider == "Local (llama.cpp)":
+    def _selected_local_model(self):
+        return get_local_model(self.local_model_combo.currentData())
+
+    def _on_stt_provider_changed(self, index=0):
+        provider = self.stt_provider_combo.currentData() or "google"
+        self.whisper_model_combo.setVisible(provider == "whisper")
+        self.stt_api_key_row.setVisible(provider == "groq")
+
+    def _on_ai_provider_changed(self, index=0):
+        provider = normalize_provider(self.ai_provider_combo.currentText(), default=PROVIDER_LOCAL)
+        if self.ai_provider_combo.currentText() == "Local (llama.cpp)" or provider == PROVIDER_LOCAL:
             self.api_key_input.setVisible(False)
             self.model_id_input.setPlaceholderText("Ruta al modelo .gguf")
             self.browse_model_btn.setVisible(True)
-            model_id = self.model_id_input.text().strip()
-            if model_id:
-                model_path = Path(model_id)
-                if not model_path.is_absolute():
-                    from app.utils.path_utils import resource_path
-                    model_path = Path(resource_path(model_id))
-                self.download_model_btn.setVisible(not model_path.exists())
-            else:
-                self.download_model_btn.setVisible(True)
+            self.local_download_row.setVisible(True)
+            self.download_model_btn.setVisible(not self._download_busy)
+            self._on_local_model_changed(self.local_model_combo.currentIndex())
         else:
             self.api_key_input.setVisible(True)
             self.browse_model_btn.setVisible(False)
+            self.local_download_row.setVisible(False)
             self.download_model_btn.setVisible(False)
             if provider == "Groq":
-                self.model_id_input.setPlaceholderText("Opcional: openai/gpt-oss-120b")
+                self.model_id_input.setPlaceholderText("openai/gpt-oss-120b (u openai/gpt-oss-20b)")
             elif provider == "Google":
-                self.model_id_input.setPlaceholderText("gemini-3.1-flash-lite")
+                self.model_id_input.setPlaceholderText("gemini-3.5-flash-lite (o gemini-4-hydrogen)")
             else:
                 self.model_id_input.setPlaceholderText("ID del modelo")
 
@@ -384,32 +440,28 @@ class AIConfigPanel(QFrame):
 
         # STT Settings
         stt_provider = ai_settings.get("stt_provider", "google")
+        if stt_provider not in ("google", "groq", "whisper"):
+            stt_provider = "google"
+        stt_index = self.stt_provider_combo.findData(stt_provider)
+        if stt_index >= 0:
+            self.stt_provider_combo.setCurrentIndex(stt_index)
         whisper_model = ai_settings.get("whisper_model", "tiny")
-        if stt_provider == "whisper":
-            self.stt_provider_combo.setCurrentText("Local (faster-whisper)")
-            self.whisper_model_combo.setVisible(True)
-        else:
-            self.stt_provider_combo.setCurrentText("Google (Nube)")
-            self.whisper_model_combo.setVisible(False)
+        if self.whisper_model_combo.findText(whisper_model) < 0:
+            self.whisper_model_combo.addItem(whisper_model)
         self.whisper_model_combo.setCurrentText(whisper_model)
+        self.stt_api_key_input.setText(ai_settings.get("groq_api_key", ""))
 
-        # Normalize: "Local" in config -> "Local (llama.cpp)" in UI combo
-        provider_raw = ai_settings.get("provider", "LM Studio")
-        provider = "Local (llama.cpp)" if provider_raw == "Local" else provider_raw
+        # Normalize: alias históricos ("google", "lm_studio", ...) -> canónico
+        provider = normalize_provider(ai_settings.get("provider", "LM Studio"))
+        provider_ui = "Local (llama.cpp)" if provider == PROVIDER_LOCAL else provider
         api_key = ai_settings.get("api_key", "")
         model_id = ai_settings.get("model_id", "")
 
-        self.ai_provider_combo.setCurrentText(provider)
+        self.ai_provider_combo.setCurrentText(provider_ui)
         self.api_key_input.setText(api_key)
         self.model_id_input.setText(model_id)
-
-        if provider == "Local (llama.cpp)":
-            self.api_key_input.setVisible(False)
-            self.model_id_input.setPlaceholderText("Ruta al modelo .gguf")
-            self.browse_model_btn.setVisible(True)
-        else:
-            self.api_key_input.setVisible(True)
-            self.browse_model_btn.setVisible(False)
+        self._on_stt_provider_changed()
+        self._on_ai_provider_changed()
 
     def _set_ai_status(self, text, level="default"):
         self.ai_status_label.setProperty("level", level)
@@ -428,27 +480,34 @@ class AIConfigPanel(QFrame):
             folder = os.path.dirname(path)
             os.makedirs(folder, exist_ok=True)
 
-            stt_provider_ui = self.stt_provider_combo.currentText()
-            stt_provider = "whisper" if "Local" in stt_provider_ui else "google"
+            stt_provider = self.stt_provider_combo.currentData() or "google"
             whisper_model = self.whisper_model_combo.currentText()
-            provider = self.ai_provider_combo.currentText()
+            provider = normalize_provider(self.ai_provider_combo.currentText())
             api_key = self.api_key_input.text()
+            stt_api_key = self.stt_api_key_input.text().strip()
             model_id = self.model_id_input.text().strip()
+            if provider in DEFAULT_MODELS and not model_id:
+                model_id = DEFAULT_MODELS[provider]
 
-            if provider == "Local (llama.cpp)":
-                provider = "Local"
-            if provider == "Google" and not model_id:
-                model_id = "gemini-3.1-flash-lite"
-            if provider == "Groq" and not model_id:
-                model_id = "openai/gpt-oss-120b"
+            # Preservar claves existentes no editadas en este panel (p. ej. base_url)
+            existing = {}
+            try:
+                with open(path, "r", encoding="utf-8") as handle:
+                    loaded = json.load(handle)
+                    if isinstance(loaded, dict):
+                        existing = loaded
+            except (OSError, json.JSONDecodeError):
+                pass
 
-            ai_settings = {
+            existing.update({
                 "stt_provider": stt_provider,
                 "whisper_model": whisper_model,
+                "groq_api_key": stt_api_key,
                 "provider": provider,
                 "api_key": api_key,
                 "model_id": model_id,
-            }
+            })
+            ai_settings = existing
 
             try:
                 with open(path, "w", encoding="utf-8") as handle:
@@ -457,7 +516,10 @@ class AIConfigPanel(QFrame):
                 get_llm_client().reload()
                 window = self._overlay
                 if hasattr(window, "assistant"):
-                    started, was_running = window.assistant.set_stt_settings(stt_provider, whisper_model)
+                    stt_key = resolve_groq_stt_key(ai_settings)
+                    started, was_running = window.assistant.set_stt_settings(
+                        stt_provider, whisper_model, stt_key
+                    )
                     if was_running and not started and hasattr(window, "_reset_recording_state"):
                         window._reset_recording_state()
             except OSError:
@@ -567,13 +629,15 @@ class AIConfigPanel(QFrame):
         from huggingface_hub import hf_hub_download
         from app.utils.path_utils import writable_models_dir
 
+        model = self._selected_local_model()
+        self._last_downloaded_model = model
         self._download_busy = True
         self._download_cancel_event = threading.Event()
         self._download_started = time.monotonic()
         self.download_model_btn.setText("Cancelar")
         self.download_model_btn.setToolTip("Cancelar la descarga del modelo")
         self.download_spinner.start()
-        self._set_ai_status("Descargando modelo (769 MB)...")
+        self._set_ai_status(f"Descargando modelo ({model['size']})...")
 
         model_dir = Path(writable_models_dir())
 
@@ -584,8 +648,8 @@ class AIConfigPanel(QFrame):
         def _worker():
             try:
                 hf_hub_download(
-                    repo_id="google/gemma-3-1b-it-GGUF",
-                    filename="gemma-3-1b-it-Q4_K_M.gguf",
+                    repo_id=model["repo_id"],
+                    filename=model["filename"],
                     local_dir=str(model_dir),
                     tqdm_class=tqdm_class,
                 )
@@ -594,7 +658,7 @@ class AIConfigPanel(QFrame):
                 else:
                     self.download_finished.emit("Descarga completada!", True)
             except Exception:
-                logger.exception("Error al descargar el modelo Gemma")
+                logger.exception("Error al descargar el modelo local %s", model["id"])
                 if self._download_cancel_event.is_set():
                     self.download_finished.emit("Descarga cancelada", False)
                 else:
@@ -678,10 +742,11 @@ class AIConfigPanel(QFrame):
         self.download_spinner.stop()
         self.download_model_btn.setEnabled(True)
         self.download_model_btn.setText("Descargar modelo")
-        self.download_model_btn.setToolTip("Descargar modelo Gemma 3 1B (769 MB)")
+        model = self._last_downloaded_model
+        self.download_model_btn.setToolTip(f"Descargar {model['name']} ({model['size']})")
         self._set_ai_status(message)
         if success:
             from app.utils.path_utils import writable_models_dir
-            dest = Path(writable_models_dir()) / "gemma-3-1b-it-Q4_K_M.gguf"
+            dest = Path(writable_models_dir()) / model["filename"]
             self.model_id_input.setText(str(dest))
             self.download_model_btn.setVisible(False)

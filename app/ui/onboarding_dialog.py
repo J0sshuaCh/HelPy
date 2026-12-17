@@ -17,6 +17,15 @@ from app.ui.shared import get_icon, ui_settings, DragMixin
 from app.ui.shared.icons import set_icon_color
 from app.ui.themes import PALETAS, obtener_qss, normalizar_tema, apply_combo_popup_style
 from app.utils.path_utils import writable_config_path
+from app.core.providers import (
+    DEFAULT_MODELS,
+    PROVIDER_GOOGLE,
+    PROVIDER_GROQ,
+    PROVIDER_LM_STUDIO,
+    PROVIDER_LOCAL,
+    normalize_provider,
+    resolve_groq_stt_key,
+)
 from app.ui.overlay_window.hotkeys import HOTKEY_DESCRIPTIONS
 from app.ui.shared.hotkeys_display import get_hotkey_display
 from app.utils.logger import get_logger
@@ -34,6 +43,14 @@ LLM_PROVIDERS = {
     "local": "llama.cpp  (local, GPU/CPU)",
 }
 CLOUD_PROVIDERS = {"google", "groq"}
+
+ONBOARDING_KEY_TO_PROVIDER = {
+    "google": PROVIDER_GOOGLE,
+    "groq": PROVIDER_GROQ,
+    "lm_studio": PROVIDER_LM_STUDIO,
+    "local": PROVIDER_LOCAL,
+}
+PROVIDER_TO_ONBOARDING_KEY = {v: k for k, v in ONBOARDING_KEY_TO_PROVIDER.items()}
 
 GOOGLE_AI_STUDIO_URL = "https://aistudio.google.com/apikey"
 GROQ_CONSOLE_URL = "https://console.groq.com/keys"
@@ -228,7 +245,10 @@ class OnboardingDialog(DragMixin, QDialog):
         for key, label in LLM_PROVIDERS.items():
             self.llm_provider_combo.addItem(label, key)
 
-        existing_provider = self._existing_config.get("provider", "google")
+        canonical_provider = normalize_provider(
+            self._existing_config.get("provider") or "Google"
+        )
+        existing_provider = PROVIDER_TO_ONBOARDING_KEY.get(canonical_provider, "google")
         idx = self.llm_provider_combo.findData(existing_provider)
         if idx >= 0:
             self.llm_provider_combo.setCurrentIndex(idx)
@@ -311,11 +331,13 @@ class OnboardingDialog(DragMixin, QDialog):
                 "<b>llama.cpp carga modelos locales.</b>\n"
                 "No necesitas clave de API ni internet.\n\n"
                 "  1.  Descarga un modelo .gguf del enlace\n"
-                "  2.  Recomendado: gemma-3-1b-it (ligero)\n"
+                "  2.  Recomendado: gemma-3-1b-it (769 MB, ligero)\n"
                 "  3.  En Configurar la IA selecciona el archivo\n\n"
                 "También puedes usar el botón Descargar Modelo\n"
                 "en la configuración avanzada."
             )
+        if hasattr(self, "stt_key_container"):
+            self._apply_stt_visibility()
 
     def _abrir_link(self):
         key = self.llm_provider_combo.currentData()
@@ -334,27 +356,69 @@ class OnboardingDialog(DragMixin, QDialog):
         form.setSpacing(8)
 
         self.stt_provider_combo = QComboBox(w)
-        self.stt_provider_combo.addItem("Google Cloud  (preciso, con internet)", "google")
+        self.stt_provider_combo.addItem("Google Web  (gratis, con internet, sin clave)", "google")
+        self.stt_provider_combo.addItem("Groq Whisper  (gratis con límites, con internet)", "groq")
         self.stt_provider_combo.addItem("faster-whisper  (local, sin internet)", "whisper")
+        self.stt_provider_combo.currentIndexChanged.connect(self._on_stt_provider_changed)
 
         existing_stt = self._existing_config.get("stt_provider", "google")
-        idx = self.stt_provider_combo.findData(existing_stt)
+        if existing_stt == "groq":
+            existing_stt_ui = "groq"
+        elif existing_stt == "whisper":
+            existing_stt_ui = "whisper"
+        else:
+            existing_stt_ui = "google"
+        idx = self.stt_provider_combo.findData(existing_stt_ui)
         if idx >= 0:
             self.stt_provider_combo.setCurrentIndex(idx)
 
         form.addRow("Motor:", self.stt_provider_combo)
+
+        self.stt_key_container = QWidget(w)
+        stt_key_layout = QHBoxLayout(self.stt_key_container)
+        stt_key_layout.setContentsMargins(0, 0, 0, 0)
+        stt_key_label = QLabel("Clave de Groq (voz):", self.stt_key_container)
+        stt_key_label.setObjectName("metaLabel")
+        self.stt_api_key_input = QLineEdit(self.stt_key_container)
+        self.stt_api_key_input.setEchoMode(QLineEdit.Password)
+        self.stt_api_key_input.setPlaceholderText("gsk_... (opcional si tu IA ya usa Groq)")
+        self.stt_api_key_input.setText(self._existing_config.get("groq_api_key", ""))
+        stt_key_layout.addWidget(stt_key_label)
+        stt_key_layout.addWidget(self.stt_api_key_input, 1)
+        form.addRow("", self.stt_key_container)
+
         w.layout().addLayout(form)
 
         desc = QLabel(
-            "<br><b>Google Cloud</b> — más preciso, necesita internet<br>"
-            "     y usa la misma clave de API que configuraste antes.\n\n"
+            "<br><b>Google Web</b> — gratis, sin clave ni cuenta; usa el\n"
+            "     reconocimiento web de Google (sin garantía de servicio).\n\n"
+            "<b>Groq Whisper</b> — gratis con límites diarios; rápido y preciso\n"
+            "     en español. Usa tu clave de Groq (gratuita).\n\n"
             "<b>faster-whisper</b> — privado, sin internet. Descarga\n"
             "     automáticamente el modelo la primera vez (~75 MB).",
             w
         )
         desc.setWordWrap(True)
         w.layout().addWidget(desc)
+        self._apply_stt_visibility()
         return w
+
+    def _on_stt_provider_changed(self, index=0):
+        self._apply_stt_visibility()
+
+    def _apply_stt_visibility(self):
+        if not hasattr(self, "stt_key_container"):
+            return
+        provider = self.stt_provider_combo.currentData()
+        self.stt_key_container.setVisible(provider == "groq")
+        if provider == "groq":
+            llm_key = self.llm_provider_combo.currentData()
+            if llm_key == "groq":
+                self.stt_api_key_input.setPlaceholderText(
+                    "Opcional: usa la misma clave de Groq de tu IA"
+                )
+            else:
+                self.stt_api_key_input.setPlaceholderText("gsk_... tu clave gratuita de Groq")
 
     # ------------------------------------------------------------------
     # Paso 4: Atajos de Teclado
@@ -505,16 +569,30 @@ class OnboardingDialog(DragMixin, QDialog):
         os.makedirs(folder, exist_ok=True)
 
         stt_provider = self.stt_provider_combo.currentData()
-        llm_provider = self.llm_provider_combo.currentData()
+        llm_provider_key = self.llm_provider_combo.currentData()
+        llm_provider = ONBOARDING_KEY_TO_PROVIDER.get(
+            llm_provider_key, normalize_provider(llm_provider_key)
+        )
         api_key = self.api_key_input.text().strip()
+        groq_stt_key = self.stt_api_key_input.text().strip() if hasattr(self, "stt_api_key_input") else ""
+        whisper_model = self._existing_config.get("whisper_model", "tiny")
 
-        config = {
+        existing_provider = normalize_provider(self._existing_config.get("provider", ""), default="")
+        existing_model = self._existing_config.get("model_id", "")
+        if llm_provider in DEFAULT_MODELS:
+            model_id = existing_model if existing_provider == llm_provider and existing_model else DEFAULT_MODELS[llm_provider]
+        else:
+            model_id = existing_model if existing_provider == llm_provider else ""
+
+        config = dict(self._existing_config)
+        config.update({
             "stt_provider": stt_provider,
-            "whisper_model": self._existing_config.get("whisper_model", "tiny"),
+            "whisper_model": whisper_model,
+            "groq_api_key": groq_stt_key,
             "provider": llm_provider,
             "api_key": api_key,
-            "model_id": self._existing_config.get("model_id", ""),
-        }
+            "model_id": model_id,
+        })
 
         try:
             with open(config_path, "w", encoding="utf-8") as f:
@@ -532,7 +610,8 @@ class OnboardingDialog(DragMixin, QDialog):
             try:
                 started, was_running = self._overlay_window.assistant.set_stt_settings(
                     stt_provider,
-                    self._existing_config.get("whisper_model", "tiny"),
+                    whisper_model,
+                    resolve_groq_stt_key(config),
                 )
                 if was_running and not started and hasattr(self._overlay_window, "_reset_recording_state"):
                     self._overlay_window._reset_recording_state()
