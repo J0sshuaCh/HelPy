@@ -6,6 +6,13 @@ import os
 import json
 from pathlib import Path
 from app.utils.path_utils import writable_config_path
+from app.core.providers import (
+    PROVIDER_GOOGLE,
+    PROVIDER_GROQ,
+    PROVIDER_LOCAL,
+    normalize_provider,
+    resolve_api_key,
+)
 
 
 def validate_startup():
@@ -28,17 +35,17 @@ def validate_startup():
         issues.append(("warning", "No se encontró el archivo de configuración. Se usarán valores por defecto."))
     
     # 2. Verificar proveedor LLM y API key
-    provider = config.get("provider", "LM Studio")
-    api_key = config.get("api_key", "")
+    provider = normalize_provider(config.get("provider"))
+    api_key = resolve_api_key(config, provider)
     model_id = config.get("model_id", "")
     
-    if provider in ("Google", "Groq"):
-        if not api_key or api_key.strip() == "":
+    if provider in (PROVIDER_GOOGLE, PROVIDER_GROQ):
+        if not api_key:
             issues.append(("error", f"Falta la clave de API de {provider}. Ábrela en Configurar la IA para añadirla."))
-        elif len(api_key.strip()) < 10:
+        elif len(api_key) < 10:
             issues.append(("warning", f"La clave de API de {provider} parece demasiado corta. Verifícala."))
     
-    if provider == "Local":
+    if provider == PROVIDER_LOCAL:
         model_path = model_id
         if model_path:
             if not os.path.isabs(model_path):

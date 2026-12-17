@@ -12,6 +12,15 @@ from collections import OrderedDict
 from openai import OpenAI
 
 from app.utils.path_utils import resource_path, writable_config_path
+from app.core.providers import (
+    PROVIDER_GOOGLE,
+    PROVIDER_GROQ,
+    PROVIDER_LM_STUDIO,
+    PROVIDER_LOCAL,
+    default_model_for,
+    normalize_provider,
+    resolve_api_key,
+)
 
 _instance = None
 
@@ -64,15 +73,16 @@ class LlmClient:
         except (OSError, json.JSONDecodeError):
             return
 
-        self.provider = config.get("provider", "LM Studio")
-        api_key = config.get("api_key", "").strip()
-        model_id = config.get("model_id", "").strip()
+        self.provider = normalize_provider(config.get("provider"), default=PROVIDER_LM_STUDIO)
+        api_key = resolve_api_key(config, self.provider)
+        model_id = config.get("model_id", "").strip() or default_model_for(self.provider)
         self.model_id = model_id or None
+        self.client = None
 
-        if self.provider == "LM Studio":
+        if self.provider == PROVIDER_LM_STUDIO:
             base_url = config.get("base_url", "http://localhost:1234/v1")
             self.client = OpenAI(base_url=base_url, api_key=api_key or "lm-studio")
-        elif self.provider == "Google":
+        elif self.provider == PROVIDER_GOOGLE:
             try:
                 from google import genai
                 if not api_key:
@@ -81,7 +91,7 @@ class LlmClient:
                     self.client = genai.Client(api_key=api_key)
             except (ImportError, ValueError):
                 self.client = None
-        elif self.provider == "Groq":
+        elif self.provider == PROVIDER_GROQ:
             try:
                 from groq import Groq
                 kwargs = {"api_key": api_key}
@@ -97,7 +107,7 @@ class LlmClient:
                 self.client = Groq(**kwargs)
             except ImportError:
                 self.client = None
-        elif self.provider == "Local":
+        elif self.provider == PROVIDER_LOCAL:
             self._start_local_server(model_id)
         else:
             self.client = None
@@ -229,7 +239,7 @@ class LlmClient:
         if cached is not None:
             return cached
 
-        if self.provider == "Local":
+        if self.provider == PROVIDER_LOCAL:
             if not self._inference_port:
                 return f"Modo local no disponible: {self._local_error or 'sin inicializar'}"
             try:
@@ -250,7 +260,7 @@ class LlmClient:
             return "La IA no está configurada. Ve a Configurar IA e indica el proveedor y el modelo."
 
         try:
-            if self.provider in ("LM Studio", "Groq"):
+            if self.provider in (PROVIDER_LM_STUDIO, PROVIDER_GROQ):
                 respuesta = self.client.chat.completions.create(
                     model=self.model_id,
                     messages=[
@@ -262,7 +272,7 @@ class LlmClient:
                 result = respuesta.choices[0].message.content
                 self._cache_set(cache_key, result)
                 return result
-            elif self.provider == "Google":
+            elif self.provider == PROVIDER_GOOGLE:
                 response = self.client.models.generate_content(
                     model=self.model_id,
                     contents=f"{system_prompt}\n\nUsuario: {actual_prompt}",
@@ -284,7 +294,7 @@ class LlmClient:
             yield cached
             return
 
-        if self.provider == "Local":
+        if self.provider == PROVIDER_LOCAL:
             if not self._inference_port:
                 yield f"Modo local no disponible: {self._local_error or 'sin inicializar'}"
                 return
@@ -319,7 +329,7 @@ class LlmClient:
             return
 
         try:
-            if self.provider in ("LM Studio", "Groq"):
+            if self.provider in (PROVIDER_LM_STUDIO, PROVIDER_GROQ):
                 stream = self.client.chat.completions.create(
                     model=self.model_id,
                     messages=[
@@ -337,7 +347,7 @@ class LlmClient:
                         yield content
                 if full_response:
                     self._cache_set(cache_key, ''.join(full_response))
-            elif self.provider == "Google":
+            elif self.provider == PROVIDER_GOOGLE:
                 stream = self.client.models.generate_content_stream(
                     model=self.model_id,
                     contents=f"{system_prompt}\n\nUsuario: {actual_prompt}",
