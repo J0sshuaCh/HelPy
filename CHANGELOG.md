@@ -4,6 +4,7 @@
 
 ### Fixed
 - **Streaming de respuestas de IA**: insertar el texto de forma incremental durante la respuesta y aplicar el renderizado Markdown una sola vez al finalizar, corrigiendo el bloqueo de la UI y la aparición de respuestas en bloques grandes (`app.ui.overlay_window.ui.text_display`).
+- **Captura de voz**: hacer *flush* de la frase pendiente al detener la grabación (micrófono y audio del sistema), aceptar frases cortas desde 0.25 s, no descartar la voz durante la calibración automática del umbral, reducir la agresividad del VAD y acortar los fragmentos de audio del sistema a 3 s para transcribir antes (`app.utils.dual_channel_transcriber`).
 
 ## [0.9.5] - 2026-12-17
 

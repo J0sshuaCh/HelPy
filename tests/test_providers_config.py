@@ -145,6 +145,19 @@ class TestTranscriberGroqAndLanguage(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 t._get_groq_client()
 
+    def test_stop_waits_for_pending_phrase_flush(self):
+        t = DualChannelTranscriber(language="es-ES")
+        calls = []
+        t._running = True
+        t._stop_mic = lambda wait_for_stop=False: calls.append(("mic", wait_for_stop))
+        t._stop_sys = lambda wait_for_stop=False: calls.append(("sys", wait_for_stop))
+        t.stop()
+        self.assertEqual(calls, [("mic", True), ("sys", True)])
+
+    def test_system_audio_chunks_are_short_for_responsiveness(self):
+        t = DualChannelTranscriber(language="es-ES")
+        self.assertEqual(t.system_chunk_seconds, 3)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -212,10 +212,10 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
     def _apply_settings(self):
         mic_mode = ui_settings.get("mic_mode")
         if mic_mode == "manual":
-            self.assistant.set_mic_settings(mic_mode="manual", mic_energy_threshold=120, mic_dynamic=False, mic_adjust_duration=0.0)
+            self.assistant.set_mic_settings(mic_mode="manual", mic_energy_threshold=80, mic_dynamic=False, mic_adjust_duration=0.0)
             self.tray_manager.update_mic_mode("manual")
         elif mic_mode == "auto":
-            self.assistant.set_mic_settings(mic_mode="auto", mic_energy_threshold=150, mic_dynamic=True, mic_adjust_duration=0.8)
+            self.assistant.set_mic_settings(mic_mode="auto", mic_energy_threshold=100, mic_dynamic=True, mic_adjust_duration=0.8)
             self.tray_manager.update_mic_mode("auto")
 
         if self.is_collapsed:
@@ -396,12 +396,12 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
 
     def toggle_mic_mode(self):
         if self.assistant.transcriber.mic_mode == "auto":
-            self.assistant.set_mic_settings(mic_mode="manual", mic_energy_threshold=120, mic_dynamic=False, mic_adjust_duration=0.0)
+            self.assistant.set_mic_settings(mic_mode="manual", mic_energy_threshold=80, mic_dynamic=False, mic_adjust_duration=0.0)
             self.tray_manager.update_mic_mode("manual")
             self._set_status_safe("Sensibilidad del micrófono: fija")
             ui_settings.set("mic_mode", "manual")
         else:
-            self.assistant.set_mic_settings(mic_mode="auto", mic_energy_threshold=150, mic_dynamic=True, mic_adjust_duration=0.8)
+            self.assistant.set_mic_settings(mic_mode="auto", mic_energy_threshold=100, mic_dynamic=True, mic_adjust_duration=0.8)
             self.tray_manager.update_mic_mode("auto")
             self._set_status_safe("Sensibilidad del micrófono: automática")
             ui_settings.set("mic_mode", "auto")

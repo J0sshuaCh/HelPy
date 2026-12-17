@@ -34,7 +34,7 @@ class DualChannelTranscriber:
         mic_dynamic: bool = True,
         mic_adjust_duration: float = 0.8,
         phrase_time_limit: int = 8,
-        system_chunk_seconds: int = 6,
+        system_chunk_seconds: int = 3,
         on_text: Optional[Callable[[str, str], None]] = None,
         on_audio_level: Optional[Callable[[float], None]] = None,
     ):
@@ -153,7 +153,7 @@ class DualChannelTranscriber:
                 import webrtcvad
                 from faster_whisper import WhisperModel
                 logger.info("[SISTEMA] Cargando modelo Whisper '%s'...", self.whisper_model_size)
-                self._vad = webrtcvad.Vad(3)
+                self._vad = webrtcvad.Vad(2)
                 self._whisper_model = WhisperModel(self.whisper_model_size, device="cpu", compute_type="int8")
             except Exception as e:
                 logger.exception("[SISTEMA] Error cargando Whisper")
@@ -194,11 +194,11 @@ class DualChannelTranscriber:
             return
         self._running = False
         if self._stop_mic:
-            self._stop_mic(wait_for_stop=False)
+            self._stop_mic(wait_for_stop=True)
             self._stop_mic = None
 
         if self._stop_sys:
-            self._stop_sys()
+            self._stop_sys(wait_for_stop=True)
             self._stop_sys = None
 
     def clear_buffer(self):
@@ -306,6 +306,21 @@ class DualChannelTranscriber:
                 silence_frames = 0
                 max_silence_frames = int(0.6 / (frame_duration_ms / 1000.0))
 
+                def _flush_whisper():
+                    nonlocal speech_buffer
+                    if not speech_buffer:
+                        return
+                    audio_np = np.frombuffer(bytes(speech_buffer), dtype=np.int16).astype(np.float32) / 32768.0
+                    speech_buffer = bytearray()
+                    # Permitir frases cortas (>= 0.25 s) sin descartar respuestas breves
+                    if len(audio_np) >= sample_rate * 0.25:
+                        try:
+                            segments, _ = self._whisper_model.transcribe(audio_np, language=self._whisper_language(), beam_size=5)
+                            texto = " ".join([s.text for s in segments]).strip()
+                            if texto: self._append_text("YO", texto)
+                        except Exception:
+                            logger.exception("[YO] Error Whisper")
+
                 while not self._mic_stop_event.is_set():
                     try:
                         frame = self._mic_queue.get(timeout=0.2)
@@ -325,17 +340,12 @@ class DualChannelTranscriber:
                             speech_buffer.extend(frame)
                             silence_frames += 1
                             if silence_frames >= max_silence_frames:
-                                audio_np = np.frombuffer(bytes(speech_buffer), dtype=np.int16).astype(np.float32) / 32768.0
-                                if len(audio_np) > sample_rate * 0.5:
-                                    try:
-                                        segments, _ = self._whisper_model.transcribe(audio_np, language=self._whisper_language(), beam_size=5)
-                                        texto = " ".join([s.text for s in segments]).strip()
-                                        if texto: self._append_text("YO", texto)
-                                    except Exception:
-                                        logger.exception("[YO] Error Whisper")
-                                speech_buffer = bytearray()
+                                _flush_whisper()
                                 is_speaking = False
                                 silence_frames = 0
+
+                # Al detener la grabación, transcribir la frase pendiente
+                _flush_whisper()
 
             self._mic_stream = sd.InputStream(
                 samplerate=sample_rate, device=device_index, channels=channels,
@@ -352,7 +362,7 @@ class DualChannelTranscriber:
                     self._mic_stream.close()
                     self._mic_stream = None
                 if wait_for_stop and self._mic_thread:
-                    self._mic_thread.join(timeout=2)
+                    self._mic_thread.join(timeout=10)
             self._stop_mic = _stop_mic_fn
             return
 
@@ -377,9 +387,31 @@ class DualChannelTranscriber:
             in_speech = False
             silence_start = 0.0
             phrase_start = 0.0
-            ambient_buf = bytearray()
-            ambient_ready = False
-            ambient_needed = int(sample_rate * self.mic_adjust_duration * bytes_per_sample)
+            min_phrase_bytes = int(sample_rate * bytes_per_sample * 0.25)
+
+            calibrating = self.mic_mode == "auto" and self.mic_adjust_duration > 0
+            ambient_ready = not calibrating
+            ambient_needed = int(sample_rate * max(self.mic_adjust_duration, 0.05) * bytes_per_sample)
+            calibration_bytes = 0
+            noise_rms_samples = []
+            max_threshold = max(float(self.mic_energy_threshold) * 3.0, 600.0)
+
+            def _flush_phrase():
+                nonlocal speech_buffer
+                if len(speech_buffer) < min_phrase_bytes:
+                    speech_buffer = bytearray()
+                    return
+                try:
+                    texto = self._recognize_speech(speech_buffer, sample_rate, recognizer)
+                    if texto:
+                        self._append_text("YO", texto)
+                except sr.UnknownValueError:
+                    pass
+                except sr.RequestError:
+                    logger.exception("[YO] Error de red")
+                except Exception:
+                    logger.exception("[YO] Error de transcripción")
+                speech_buffer = bytearray()
 
             while not self._mic_stop_event.is_set():
                 try:
@@ -387,19 +419,24 @@ class DualChannelTranscriber:
                 except queue.Empty:
                     continue
 
-                if self.mic_mode == "auto" and not ambient_ready:
-                    ambient_buf.extend(data)
-                    if len(ambient_buf) >= ambient_needed:
-                        arr = np.frombuffer(bytes(ambient_buf[:ambient_needed]), dtype=np.int16).astype(np.float64)
-                        ambient_rms = np.sqrt(np.mean(arr ** 2))
-                        threshold = max(ambient_rms * 2.0, 50.0)
+                is_speech = rms >= threshold
+
+                # Calibración automática sin descartar voz: solo los frames
+                # considerados ruido alimentan el umbral de ruido ambiente.
+                if calibrating:
+                    calibration_bytes += len(data)
+                    if not is_speech:
+                        noise_rms_samples.append(rms)
+                    if calibration_bytes >= ambient_needed:
+                        calibrating = False
+                        ambient_ready = True
+                        if noise_rms_samples:
+                            ambient_rms = float(np.median(noise_rms_samples))
+                        else:
+                            ambient_rms = float(self.mic_energy_threshold) * 0.4
+                        threshold = min(max(ambient_rms * 2.0, 50.0), max_threshold)
                         recognizer.energy_threshold = threshold
                         logger.info("[YO] Umbral de ruido ajustado: %.1f", threshold)
-                        ambient_buf = bytearray()
-                        ambient_ready = True
-                    continue
-
-                is_speech = rms >= threshold
 
                 if is_speech:
                     if not in_speech:
@@ -408,19 +445,9 @@ class DualChannelTranscriber:
                     speech_buffer.extend(data)
                     silence_start = 0.0
 
-                    if self.phrase_time_limit > 0 and len(speech_buffer) > sample_rate * bytes_per_sample:
+                    if self.phrase_time_limit > 0 and len(speech_buffer) > min_phrase_bytes:
                         if time.time() - phrase_start >= self.phrase_time_limit:
-                            try:
-                                texto = self._recognize_speech(speech_buffer, sample_rate, recognizer)
-                                if texto:
-                                    self._append_text("YO", texto)
-                            except sr.UnknownValueError:
-                                pass
-                            except sr.RequestError:
-                                logger.exception("[YO] Error de red")
-                            except Exception:
-                                logger.exception("[YO] Error de transcripción")
-                            speech_buffer = bytearray()
+                            _flush_phrase()
                             in_speech = False
                             phrase_start = time.time()
                 else:
@@ -428,22 +455,15 @@ class DualChannelTranscriber:
                         if silence_start == 0.0:
                             silence_start = time.time()
                         elif time.time() - silence_start >= 0.5:
-                            if len(speech_buffer) >= sample_rate * bytes_per_sample:
-                                try:
-                                    texto = self._recognize_speech(speech_buffer, sample_rate, recognizer)
-                                    if texto:
-                                        self._append_text("YO", texto)
-                                except sr.UnknownValueError:
-                                    pass
-                                except sr.RequestError:
-                                    logger.exception("[YO] Error de red")
-                                except Exception:
-                                    logger.exception("[YO] Error de transcripción")
-                            speech_buffer = bytearray()
+                            _flush_phrase()
                             in_speech = False
                             silence_start = 0.0
                     elif ambient_ready and self.mic_dynamic:
-                        threshold = threshold * 0.99 + rms * 0.01
+                        threshold = max(50.0, min(threshold * 0.99 + rms * 0.01, max_threshold))
+                        recognizer.energy_threshold = threshold
+
+            # Al detener la grabación, transcribir la frase pendiente
+            _flush_phrase()
 
         self._mic_stream = sd.InputStream(
             samplerate=sample_rate,
@@ -464,7 +484,7 @@ class DualChannelTranscriber:
                 self._mic_stream.close()
                 self._mic_stream = None
             if wait_for_stop and self._mic_thread:
-                self._mic_thread.join(timeout=2)
+                self._mic_thread.join(timeout=10)
 
         self._stop_mic = _stop_mic_fn
 
@@ -536,7 +556,21 @@ class DualChannelTranscriber:
                     with mic.recorder(samplerate=sample_rate) as recorder:
                         accumulated = []
                         total_frames = 0
-                        target_frames = sample_rate * 3
+                        target_frames = sample_rate * 2
+
+                        def _process_whisper_buffer(data):
+                            if data.ndim > 1:
+                                data = np.mean(data, axis=1)
+                            audio_np = data.astype(np.float32)
+                            rms = np.sqrt(np.mean(audio_np ** 2))
+                            if rms > 0.002:  # Only process if there's actual sound
+                                segments, _ = self._whisper_model.transcribe(
+                                    audio_np, language=self._whisper_language(), beam_size=5
+                                )
+                                texto = " ".join([s.text for s in segments]).strip()
+                                if texto:
+                                    self._append_text("SISTEMA", texto)
+
                         while not self._sys_stop_event.is_set():
                             try:
                                 sub_data = recorder.record(numframes=sub_frames)
@@ -547,19 +581,17 @@ class DualChannelTranscriber:
                                 data = np.concatenate(accumulated, axis=0)
                                 accumulated = []
                                 total_frames = 0
-                                if data.ndim > 1:
-                                    data = np.mean(data, axis=1)
-                                audio_np = data.astype(np.float32)
-                                
-                                rms = np.sqrt(np.mean(audio_np ** 2))
-                                if rms > 0.002: # Only process if there's actual sound
-                                    segments, _ = self._whisper_model.transcribe(audio_np, language=self._whisper_language(), beam_size=5)
-                                    texto = " ".join([s.text for s in segments]).strip()
-                                    if texto: self._append_text("SISTEMA", texto)
+                                _process_whisper_buffer(data)
                             except Exception:
                                 if not self._sys_stop_event.is_set():
                                     logger.exception("[SISTEMA] Error en captura")
                                 break
+                        # Flush del audio pendiente al detener la grabación
+                        if accumulated:
+                            try:
+                                _process_whisper_buffer(np.concatenate(accumulated, axis=0))
+                            except Exception:
+                                logger.exception("[SISTEMA] Error al procesar audio pendiente")
                 finally:
                     ctypes.windll.ole32.CoUninitialize()
                 return
@@ -569,6 +601,28 @@ class DualChannelTranscriber:
                 with mic.recorder(samplerate=sample_rate) as recorder:
                     accumulated = []
                     total_frames = 0
+
+                    def _process_cloud_buffer(data):
+                        if data.ndim > 1:
+                            data = np.mean(data, axis=1)
+                        if len(data) < sample_rate * 0.2:
+                            return
+                        # Evitar enviar silencio puro al STT cloud
+                        if np.sqrt(np.mean(data.astype(np.float32) ** 2)) < 0.0008:
+                            return
+                        audio_int16 = (data * 32767).astype(np.int16)
+                        audio_bytes = audio_int16.tobytes()
+                        try:
+                            texto = self._recognize_speech(audio_bytes, sample_rate, recognizer)
+                            if texto:
+                                self._append_text("SISTEMA", texto)
+                        except sr.UnknownValueError:
+                            pass
+                        except sr.RequestError:
+                            logger.exception("[SISTEMA] Error de red")
+                        except Exception:
+                            logger.exception("[SISTEMA] Error de transcripción")
+
                     while not self._sys_stop_event.is_set():
                         try:
                             sub_data = recorder.record(numframes=sub_frames)
@@ -579,30 +633,17 @@ class DualChannelTranscriber:
                             data = np.concatenate(accumulated, axis=0)
                             accumulated = []
                             total_frames = 0
-                            
-                            # Convertir a mono si es necesario
-                            if data.ndim > 1:
-                                data = np.mean(data, axis=1)
-                            
-                            # Convertir a int16 para SpeechRecognition / Groq
-                            audio_int16 = (data * 32767).astype(np.int16)
-                            audio_bytes = audio_int16.tobytes()
-                            
-                            try:
-                                texto = self._recognize_speech(audio_bytes, sample_rate, recognizer)
-                                if texto:
-                                    self._append_text("SISTEMA", texto)
-                            except sr.UnknownValueError:
-                                pass
-                            except sr.RequestError:
-                                logger.exception("[SISTEMA] Error de red")
-                            except Exception:
-                                logger.exception("[SISTEMA] Error de transcripción")
-                                
+                            _process_cloud_buffer(data)
                         except Exception:
                             if not self._sys_stop_event.is_set():
                                 logger.exception("[SISTEMA] Error en captura")
                             break
+                    # Flush del último fragmento parcial al detener la grabación
+                    if accumulated:
+                        try:
+                            _process_cloud_buffer(np.concatenate(accumulated, axis=0))
+                        except Exception:
+                            logger.exception("[SISTEMA] Error al procesar audio pendiente")
             finally:
                 ctypes.windll.ole32.CoUninitialize()
 
@@ -612,6 +653,6 @@ class DualChannelTranscriber:
         def _stop_sys(wait_for_stop: bool = False):
             self._sys_stop_event.set()
             if wait_for_stop and self._sys_thread:
-                self._sys_thread.join(timeout=2)
+                self._sys_thread.join(timeout=10)
 
         self._stop_sys = _stop_sys
