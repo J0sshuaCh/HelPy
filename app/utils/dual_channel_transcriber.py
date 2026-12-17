@@ -1,7 +1,11 @@
+import ctypes
+import io
+import os
 import queue
+import sys
 import threading
 import time
-import ctypes
+import wave
 from typing import Callable, Optional
 
 import numpy as np
@@ -20,6 +24,8 @@ class DualChannelTranscriber:
         language: str = "es-ES",
         stt_provider: str = "google",
         whisper_model: str = "tiny",
+        stt_api_key: str = "",
+        groq_stt_model: str = "whisper-large-v3-turbo",
         mic_device_index: Optional[int] = None,
         system_device_index: Optional[int] = None,
         capture_mode: str = "both",
@@ -35,7 +41,11 @@ class DualChannelTranscriber:
         self.language = language
         self.stt_provider = stt_provider
         self.whisper_model_size = whisper_model
+        self.stt_api_key = (stt_api_key or "").strip()
+        self.groq_stt_model = groq_stt_model
         self._whisper_model = None
+        self._groq_client = None
+        self._groq_lock = threading.Lock()
         self._vad = None
         self.mic_device_index = mic_device_index
         self.system_device_index = system_device_index
@@ -61,6 +71,65 @@ class DualChannelTranscriber:
         self._mic_stream = None
         self._mic_thread = None
         self._running = False
+
+    def _whisper_language(self) -> str:
+        """Código de idioma compatible con Whisper/Groq (p. ej. es-ES -> es)."""
+        code = (self.language or "es").strip().lower()
+        return code.split("-")[0].split("_")[0] or "es"
+
+    def set_stt_api_key(self, api_key: Optional[str]):
+        self.stt_api_key = (api_key or "").strip()
+        with self._groq_lock:
+            self._groq_client = None
+
+    def _get_groq_client(self):
+        with self._groq_lock:
+            if self._groq_client is not None:
+                return self._groq_client
+            api_key = (self.stt_api_key or os.environ.get("GROQ_API_KEY", "") or "").strip()
+            if not api_key:
+                raise RuntimeError(
+                    "Falta la clave de API de Groq para la transcripción. "
+                    "Configúrala en Configurar la IA."
+                )
+            from groq import Groq
+            kwargs = {"api_key": api_key}
+            if getattr(sys, "frozen", False):
+                try:
+                    import certifi
+                    import httpx
+                    kwargs["http_client"] = httpx.Client(verify=certifi.where())
+                except ImportError:
+                    pass
+            self._groq_client = Groq(**kwargs)
+            return self._groq_client
+
+    def _transcribe_groq(self, pcm_bytes: bytes, sample_rate: int) -> str:
+        """Transcribe PCM int16 mono usando Groq Whisper (free tier)."""
+        client = self._get_groq_client()
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(sample_rate)
+            wav.writeframes(bytes(pcm_bytes))
+        buffer.seek(0)
+        result = client.audio.transcriptions.create(
+            file=("audio.wav", buffer.read()),
+            model=self.groq_stt_model,
+            language=self._whisper_language(),
+        )
+        text = getattr(result, "text", None)
+        if text is None:
+            text = result if isinstance(result, str) else ""
+        return str(text).strip()
+
+    def _recognize_speech(self, pcm_bytes: bytes, sample_rate: int, recognizer) -> str:
+        """Despacha el reconocimiento cloud (Groq Whisper o Google Web)."""
+        if self.stt_provider == "groq":
+            return self._transcribe_groq(pcm_bytes, sample_rate)
+        audio = sr.AudioData(bytes(pcm_bytes), sample_rate, 2)
+        return recognizer.recognize_google(audio, language=self.language)
 
     def _append_text(self, origin: str, text: str):
         with self._lock:
@@ -89,6 +158,12 @@ class DualChannelTranscriber:
             except Exception as e:
                 logger.exception("[SISTEMA] Error cargando Whisper")
                 return False, [f"No se pudo cargar el modelo de voz: {e}"]
+        if self.stt_provider == "groq":
+            try:
+                self._get_groq_client()
+            except Exception as e:
+                logger.exception("[SISTEMA] Error inicializando Groq Whisper")
+                return False, [str(e)]
         warnings = []
         started_any = False
         self._running = True
@@ -253,7 +328,7 @@ class DualChannelTranscriber:
                                 audio_np = np.frombuffer(bytes(speech_buffer), dtype=np.int16).astype(np.float32) / 32768.0
                                 if len(audio_np) > sample_rate * 0.5:
                                     try:
-                                        segments, _ = self._whisper_model.transcribe(audio_np, language="es", beam_size=5)
+                                        segments, _ = self._whisper_model.transcribe(audio_np, language=self._whisper_language(), beam_size=5)
                                         texto = " ".join([s.text for s in segments]).strip()
                                         if texto: self._append_text("YO", texto)
                                     except Exception:
@@ -335,15 +410,16 @@ class DualChannelTranscriber:
 
                     if self.phrase_time_limit > 0 and len(speech_buffer) > sample_rate * bytes_per_sample:
                         if time.time() - phrase_start >= self.phrase_time_limit:
-                            audio = sr.AudioData(bytes(speech_buffer), sample_rate, bytes_per_sample)
                             try:
-                                texto = recognizer.recognize_google(audio, language=self.language)
+                                texto = self._recognize_speech(speech_buffer, sample_rate, recognizer)
                                 if texto:
                                     self._append_text("YO", texto)
                             except sr.UnknownValueError:
                                 pass
                             except sr.RequestError:
                                 logger.exception("[YO] Error de red")
+                            except Exception:
+                                logger.exception("[YO] Error de transcripción")
                             speech_buffer = bytearray()
                             in_speech = False
                             phrase_start = time.time()
@@ -353,15 +429,16 @@ class DualChannelTranscriber:
                             silence_start = time.time()
                         elif time.time() - silence_start >= 0.5:
                             if len(speech_buffer) >= sample_rate * bytes_per_sample:
-                                audio = sr.AudioData(bytes(speech_buffer), sample_rate, bytes_per_sample)
                                 try:
-                                    texto = recognizer.recognize_google(audio, language=self.language)
+                                    texto = self._recognize_speech(speech_buffer, sample_rate, recognizer)
                                     if texto:
                                         self._append_text("YO", texto)
                                 except sr.UnknownValueError:
                                     pass
                                 except sr.RequestError:
                                     logger.exception("[YO] Error de red")
+                                except Exception:
+                                    logger.exception("[YO] Error de transcripción")
                             speech_buffer = bytearray()
                             in_speech = False
                             silence_start = 0.0
@@ -476,7 +553,7 @@ class DualChannelTranscriber:
                                 
                                 rms = np.sqrt(np.mean(audio_np ** 2))
                                 if rms > 0.002: # Only process if there's actual sound
-                                    segments, _ = self._whisper_model.transcribe(audio_np, language="es", beam_size=5)
+                                    segments, _ = self._whisper_model.transcribe(audio_np, language=self._whisper_language(), beam_size=5)
                                     texto = " ".join([s.text for s in segments]).strip()
                                     if texto: self._append_text("SISTEMA", texto)
                             except Exception:
@@ -507,20 +584,20 @@ class DualChannelTranscriber:
                             if data.ndim > 1:
                                 data = np.mean(data, axis=1)
                             
-                            # Convertir a int16 para SpeechRecognition
+                            # Convertir a int16 para SpeechRecognition / Groq
                             audio_int16 = (data * 32767).astype(np.int16)
                             audio_bytes = audio_int16.tobytes()
                             
-                            audio_data = sr.AudioData(audio_bytes, sample_rate, bytes_per_sample)
-                            
                             try:
-                                texto = recognizer.recognize_google(audio_data, language=self.language)
+                                texto = self._recognize_speech(audio_bytes, sample_rate, recognizer)
                                 if texto:
                                     self._append_text("SISTEMA", texto)
                             except sr.UnknownValueError:
                                 pass
                             except sr.RequestError:
                                 logger.exception("[SISTEMA] Error de red")
+                            except Exception:
+                                logger.exception("[SISTEMA] Error de transcripción")
                                 
                         except Exception:
                             if not self._sys_stop_event.is_set():

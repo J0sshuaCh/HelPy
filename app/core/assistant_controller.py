@@ -14,6 +14,7 @@ class AssistantController:
         stt_language: str = "es-ES",
         stt_provider: str = "google",
         whisper_model: str = "tiny",
+        stt_api_key: str = "",
         capture_mode: str = "both",
         mic_mode: str = "auto",
         mic_energy_threshold: int = 150,
@@ -26,6 +27,7 @@ class AssistantController:
             language=stt_language,
             stt_provider=stt_provider,
             whisper_model=whisper_model,
+            stt_api_key=stt_api_key,
             mic_device_index=mic_device_index,
             system_device_index=system_device_index,
             capture_mode=capture_mode,
@@ -188,8 +190,12 @@ class AssistantController:
     def set_devices(self, mic_device_index: Optional[int], system_device_index: Optional[int]):
         self.transcriber.set_devices(mic_device_index, system_device_index)
 
-    def set_stt_settings(self, provider: str, model_size: str):
-        if self.transcriber.stt_provider == provider and self.transcriber.whisper_model_size == model_size:
+    def set_stt_settings(self, provider: str, model_size: str, api_key: Optional[str] = None):
+        new_key = self.transcriber.stt_api_key if api_key is None else (api_key or "").strip()
+        key_changed = provider == "groq" and new_key != self.transcriber.stt_api_key
+        if (self.transcriber.stt_provider == provider
+                and self.transcriber.whisper_model_size == model_size
+                and not key_changed):
             return True, self.transcriber._running
             
         was_running = self.transcriber._running
@@ -200,6 +206,8 @@ class AssistantController:
         if self.transcriber.whisper_model_size != model_size:
             self.transcriber._whisper_model = None
         self.transcriber.whisper_model_size = model_size
+        if api_key is not None:
+            self.transcriber.set_stt_api_key(new_key)
         
         if was_running:
             started, warnings = self.start_recording()

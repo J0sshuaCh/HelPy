@@ -45,8 +45,10 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
         
         import json
         from app.utils.path_utils import writable_config_path
+        from app.core.providers import resolve_groq_stt_key
         stt_provider = "google"
         whisper_model = "tiny"
+        cfg = {}
         try:
             with open(writable_config_path("config.json"), "r", encoding="utf-8") as f:
                 cfg = json.load(f)
@@ -54,11 +56,13 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
                 whisper_model = cfg.get("whisper_model", "tiny")
         except Exception:
             logger.exception("Error al leer config.json; se usan valores por defecto")
+        stt_api_key = resolve_groq_stt_key(cfg)
 
         # Core Assistant
         self.assistant = AssistantController(
             stt_provider=stt_provider,
             whisper_model=whisper_model,
+            stt_api_key=stt_api_key,
             mic_device_index=ui_settings.get("mic_device_index"),
             system_device_index=ui_settings.get("system_device_index"),
             capture_mode=self.capture_mode,
