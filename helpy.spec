@@ -50,6 +50,7 @@ hiddenimports = [
     "cryptography",
     "app.core.inference_server",
     "app.core.micro_rag",
+    "app.core.providers",
     "sqlite3",
 ]
 

@@ -6,7 +6,7 @@
       "name": "General",
       "description": "Asistente estándar conciso y amigable.",
       "system_prompt": "Eres un asistente virtual útil, amigable y que responde en español de forma concisa.",
-      "document_path": "C:/Users/I5/Downloads/DOCUMENTACION_LAB05_MODELOS_PREDICTIVOS.md",
+      "document_path": "",
       "extra_notes": ""
     },
     {

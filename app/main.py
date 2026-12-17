@@ -2,6 +2,15 @@ import sys
 import os
 import ctypes
 
+# Cargar .env (respaldo de API keys) antes de inicializar proveedores
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+    if getattr(sys, 'frozen', False):
+        load_dotenv(os.path.join(os.path.dirname(sys.executable), ".env"))
+except ImportError:
+    pass
+
 # Asignar identidad propia en Windows para mostrar icono correcto en taskbar
 myappid = 'helpy.app.v1'
 ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(myappid)

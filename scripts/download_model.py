@@ -22,8 +22,7 @@ def download_gemma():
         hf_hub_download(
             repo_id=repo_id,
             filename=filename,
-            local_dir=local_dir,
-            local_dir_use_symlinks=False
+            local_dir=local_dir
         )
         print(f"Descarga completada: {local_path}")
     except Exception as e:
