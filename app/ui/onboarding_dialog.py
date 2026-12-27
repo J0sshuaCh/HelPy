@@ -259,6 +259,7 @@ class OnboardingDialog(DragMixin, QDialog):
         form.addRow("Proveedor:", self.llm_provider_combo)
 
         self.api_key_input = QLineEdit(w)
+        self.api_key_input.setEchoMode(QLineEdit.Password)
         self.api_key_input.setPlaceholderText("Pega tu clave de API aquí...")
         self.api_key_input.setText(self._existing_config.get("api_key", ""))
         form.addRow("Clave de API:", self.api_key_input)
@@ -297,7 +298,8 @@ class OnboardingDialog(DragMixin, QDialog):
                 "  2.  Inicia sesión con tu cuenta Google\n"
                 "  3.  Pulsa <b>Create API Key</b>\n"
                 "  4.  Copia y pega la clave arriba\n\n"
-                "Gratis, sin tarjeta de crédito."
+                f"Gratis, sin tarjeta de crédito.\n"
+                f"Modelo gratuito por defecto: {DEFAULT_MODELS[PROVIDER_GOOGLE]}."
             )
             self.api_key_input.setPlaceholderText("AIz... tu clave de Google")
 
@@ -309,7 +311,8 @@ class OnboardingDialog(DragMixin, QDialog):
                 "  2.  Crea una cuenta gratuita\n"
                 "  3.  Ve a <b>API Keys</b> y genera una\n"
                 "  4.  Copia y pega la clave arriba\n\n"
-                "Acceso gratuito a modelos rápidos."
+                f"Acceso gratuito a modelos rápidos.\n"
+                f"Modelo gratuito por defecto: {DEFAULT_MODELS[PROVIDER_GROQ]}."
             )
             self.api_key_input.setPlaceholderText("gsk_... tu clave de Groq")
 
@@ -322,7 +325,9 @@ class OnboardingDialog(DragMixin, QDialog):
                 "  2.  Instálalo y busca un modelo\n"
                 "  3.  Ve a la pestaña <b>Developer</b>\n"
                 "  4.  Activa <b>Start Server</b>\n\n"
-                "HelPy se conecta automáticamente."
+                "HelPy se conecta automáticamente.\n"
+                "Luego escribe el ID del modelo cargado en\n"
+                "Configurar la IA → Modelo."
             )
 
         elif key == "local":
@@ -330,11 +335,12 @@ class OnboardingDialog(DragMixin, QDialog):
             self.llm_instructions.setText(
                 "<b>llama.cpp carga modelos locales.</b>\n"
                 "No necesitas clave de API ni internet.\n\n"
-                "  1.  Descarga un modelo .gguf del enlace\n"
-                "  2.  Recomendado: gemma-3-1b-it (769 MB, ligero)\n"
-                "  3.  En Configurar la IA selecciona el archivo\n\n"
-                "También puedes usar el botón Descargar Modelo\n"
-                "en la configuración avanzada."
+                "  1.  En Configurar la IA pulsa <b>Descargar modelo</b>\n"
+                "  2.  Recomendado: Gemma 3 1B (769 MB, ligero)\n"
+                "      Opciones: 270M (292 MB) o Gemma 4 E2B (2.8 GB)\n"
+                "  3.  También puedes examinar un .gguf propio\n\n"
+                "Luego selecciona o descarga el modelo en\n"
+                "Configurar la IA."
             )
         if hasattr(self, "stt_key_container"):
             self._apply_stt_visibility()
@@ -393,9 +399,11 @@ class OnboardingDialog(DragMixin, QDialog):
             "<br><b>Google Web</b> — gratis, sin clave ni cuenta; usa el\n"
             "     reconocimiento web de Google (sin garantía de servicio).\n\n"
             "<b>Groq Whisper</b> — gratis con límites diarios; rápido y preciso\n"
-            "     en español. Usa tu clave de Groq (gratuita).\n\n"
+            "     en español. Usa tu clave de Groq (si tu IA ya usa Groq,\n"
+            "     deja el campo vacío).\n\n"
             "<b>faster-whisper</b> — privado, sin internet. Descarga\n"
-            "     automáticamente el modelo la primera vez (~75 MB).",
+            "     automáticamente el modelo tiny la primera vez (~75 MB).\n"
+            "     Puedes cambiar a base/small en Configurar la IA.",
             w
         )
         desc.setWordWrap(True)
@@ -539,14 +547,40 @@ class OnboardingDialog(DragMixin, QDialog):
     def _update_ready_summary(self):
         llm_label = self.llm_provider_combo.currentText()
         stt_label = self.stt_provider_combo.currentText()
+        llm_key = self.llm_provider_combo.currentData()
+        llm_provider = ONBOARDING_KEY_TO_PROVIDER.get(
+            llm_key, normalize_provider(llm_key)
+        )
+        stt_provider = self.stt_provider_combo.currentData()
         has_key = bool(self.api_key_input.text().strip())
+        has_groq_stt_key = bool(self.stt_api_key_input.text().strip()) or (
+            stt_provider == "groq" and llm_provider == PROVIDER_GROQ and has_key
+        )
 
         lines = ["<b>Tu configuración:</b><br>", f"  IA: {llm_label}"]
-        if has_key:
-            lines.append("  Clave de API: configurada")
+        if llm_provider in DEFAULT_MODELS:
+            lines.append(f"  Modelo: {DEFAULT_MODELS[llm_provider]}")
+        if llm_provider in (PROVIDER_GOOGLE, PROVIDER_GROQ):
+            if has_key:
+                lines.append("  Clave de API: configurada")
+            else:
+                lines.append("  Clave de API: (sin configurar)")
         else:
-            lines.append("  Clave de API: (sin configurar)")
+            lines.append("  Clave de API: no necesaria")
         lines.append(f"  Voz: {stt_label}")
+        if stt_provider == "groq":
+            if has_groq_stt_key:
+                lines.append("  Clave de Groq (voz): configurada")
+            else:
+                lines.append("  Clave de Groq (voz): (sin configurar)")
+        if llm_provider == PROVIDER_LM_STUDIO:
+            lines.append(
+                "  Recuerda: en Configurar la IA escribe el ID del modelo cargado en LM Studio."
+            )
+        elif llm_provider == PROVIDER_LOCAL:
+            lines.append(
+                "  Recuerda: en Configurar la IA descarga o selecciona tu archivo .gguf."
+            )
         atajos = [d for k in ("toggle_record", "send_llm", "toggle_collapse")
                   if (d := get_hotkey_display(k))]
         lines.append("  Atajos: " + ", ".join(atajos))
