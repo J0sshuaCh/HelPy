@@ -134,5 +134,81 @@ class TestOverlayWindow(unittest.TestCase):
         self.assertIn("Hola mundo", plain)
         self.assertNotIn("**", plain)
 
+    def test_transcription_editable_and_manual_send(self):
+        from unittest.mock import patch
+        window = OverlayWindow()
+        self.assertFalse(window.text_display.transcription_text.isReadOnly())
+        self.assertFalse(window.recording_panel.send_button.isEnabled())
+
+        # Escribir pregunta manualmente habilita "Enviar a IA"
+        window.text_display.transcription_text.setPlainText("  ¿Qué es LSDFS?  ")
+        self.assertTrue(window.recording_panel.send_button.isEnabled())
+
+        with patch.object(window.assistant, "send_buffer_to_llm") as mock_send:
+            window._on_send_clicked()
+            mock_send.assert_called_once_with("¿Qué es LSDFS?")
+
+            # Ctrl+Enter desde el cuadro también envía el texto editado
+            mock_send.reset_mock()
+            window.text_display.transcription_text.setPlainText("Pregunta editada")
+            ctrl_enter = QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Return, Qt.ControlModifier)
+            QApplication.sendEvent(window.text_display.transcription_text, ctrl_enter)
+            mock_send.assert_called_once_with("Pregunta editada")
+
+        # Limpiar texto deshabilita nuevamente el botón
+        window.text_display.transcription_text.setPlainText("   ")
+        self.assertFalse(window.recording_panel.send_button.isEnabled())
+
+    def test_send_buffer_to_llm_accepts_manual_text_without_audio_buffer(self):
+        from unittest.mock import MagicMock
+        window = OverlayWindow()
+        fake_llm = MagicMock()
+        fake_llm.ask.return_value = "Respuesta manual"
+        del fake_llm.ask_stream  # usar path síncrono ask()
+        window.assistant.llm = fake_llm
+        window.assistant.transcriber.clear_buffer()
+
+        done = []
+        window.assistant.on_llm_result(lambda r: done.append(r))
+        window.assistant.send_buffer_to_llm("Pregunta escrita manualmente")
+        for _ in range(50):
+            if done:
+                break
+            import time
+            time.sleep(0.02)
+            app.processEvents()
+
+        fake_llm.ask.assert_called_once_with("Pregunta escrita manualmente")
+        self.assertEqual(done, ["Respuesta manual"])
+
+    def test_compact_mode_expands_llm_response_height(self):
+        window = OverlayWindow()
+        window.show()
+        if window.is_collapsed:
+            window.toggle_collapsed()
+            while window._anim.state() != 0:
+                app.processEvents()
+        if window.compact_mode:
+            window.toggle_compact_mode()
+
+        long_md = "\n".join(f"* **Punto {i}:** Detalle largo del punto {i}." for i in range(25))
+        window._set_llm_safe(long_md)
+        app.processEvents()
+
+        expanded_llm_h = window.text_display.llm_text.height()
+        self.assertEqual(expanded_llm_h, window.text_display.llm_max_height)
+
+        # Al pasar a modo compacto debe aprovechar el espacio ahorrado para mostrar más respuesta
+        window.toggle_compact_mode()
+        app.processEvents()
+        compact_llm_h = window.text_display.llm_text.height()
+        self.assertGreater(compact_llm_h, expanded_llm_h)
+        self.assertLessEqual(compact_llm_h, window._llm_max_height())
+
+        # Al volver a modo expandido regresa al tope normal
+        window.toggle_compact_mode()
+        app.processEvents()
+        self.assertEqual(window.text_display.llm_text.height(), expanded_llm_h)
+
 if __name__ == '__main__':
     unittest.main()
