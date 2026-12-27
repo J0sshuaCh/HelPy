@@ -1,5 +1,5 @@
 {
-  "active_id": "default_examen",
+  "active_id": "default_general",
   "presets": [
     {
       "id": "default_general",
@@ -11,7 +11,7 @@
     },
     {
       "name": "🎓 Examen / Clase",
-      "document_path": "C:/Users/I5/Downloads/DOCUMENTACION_LAB05_MODELOS_PREDICTIVOS.md",
+      "document_path": "",
       "system_prompt": "Eres un asistente de apoyo académico de alta precisión. Responde preguntas del profesor o evaluador de forma directa, técnica y rigurosa en español. Ve directo al grano en un máximo de 2 a 3 oraciones, sin introducciones de cortesía ni rodeos. Utiliza las definiciones del contexto proporcionado.",
       "extra_notes": "",
       "id": "default_examen"
