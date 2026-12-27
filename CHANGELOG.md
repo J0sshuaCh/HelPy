@@ -3,9 +3,13 @@
 ## [Unreleased]
 
 ### Changed
+- **Transcripción editable y envío de última intervención**: el cuadro de transcripción permite escribir o editar la pregunta y enviarla con `Ctrl+Enter` o el botón Enviar a IA; al enviar se usa solo la última frase del usuario (`YO:`) de la transcripción acumulada —o la última del sistema si no hay micrófono— en lugar de toda la sesión, permitiendo seguir preguntando sin dejar de grabar (`app.core.prompt_utils`, `app.core.assistant_controller`, `app.ui.overlay_window`).
+- **Modo compacto**: la respuesta Markdown amplía dinámicamente su altura para aprovechar el espacio disponible y se recalcula al recibir respuestas nuevas (`app.ui.overlay_window`).
+- **Icono de aplicación**: se integra `HelpyLogo.ico` como icono del ejecutable PyInstaller (`helpy.spec`).
 - **Onboarding**: tutoriales actualizados con modelos gratuitos por defecto (Gemini/Groq), catálogo local vigente, nota de clave para Groq Whisper, campo de API key oculto y resumen final con modelo, estado de claves y aviso para completar LM Studio/llama.cpp (`app.ui.onboarding_dialog`).
 
 ### Fixed
+- **Presets de fábrica**: eliminada la ruta personal del preset de examen y activado `General` por defecto (`app/config/presets.json`).
 - **Streaming de respuestas de IA**: insertar el texto de forma incremental durante la respuesta y aplicar el renderizado Markdown una sola vez al finalizar, corrigiendo el bloqueo de la UI y la aparición de respuestas en bloques grandes (`app.ui.overlay_window.ui.text_display`).
 - **Captura de voz**: hacer *flush* de la frase pendiente al detener la grabación (micrófono y audio del sistema), aceptar frases cortas desde 0.25 s, no descartar la voz durante la calibración automática del umbral, reducir la agresividad del VAD y acortar los fragmentos de audio del sistema a 3 s para transcribir antes (`app.utils.dual_channel_transcriber`).
 
