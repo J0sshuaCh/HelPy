@@ -52,7 +52,12 @@ class HotkeyManager:
 
     def init_hotkeys(self, clear_custom=False):
         def on_activate():
-            QTimer.singleShot(0, self.window.assistant.send_buffer_to_llm)
+            target = (
+                self.window._send_current_prompt
+                if hasattr(self.window, "_send_current_prompt")
+                else self.window.assistant.send_buffer_to_llm
+            )
+            QTimer.singleShot(0, target)
 
         def on_toggle_record():
             QTimer.singleShot(0, self.window.toggle_recording)

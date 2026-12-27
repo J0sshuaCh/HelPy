@@ -3,6 +3,7 @@ from typing import Optional, Callable
 
 from app.utils.dual_channel_transcriber import DualChannelTranscriber
 from app.core.llm_client import get_llm_client
+from app.core.prompt_utils import extract_latest_utterance
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -113,7 +114,7 @@ class AssistantController:
         else:
             self._emit_status("No se pudo transcribir el audio. Inténtalo de nuevo.")
 
-    def send_buffer_to_llm(self):
+    def send_buffer_to_llm(self, text: Optional[str] = None):
         if self._llm_busy:
             self._emit_status("Envío en curso. Espera a que termine.")
             return
@@ -121,9 +122,18 @@ class AssistantController:
             self._emit_status("No se pudo usar la IA. Revisa la configuración.")
             return
 
-        text = self.transcriber.get_buffer_text(clear=False)
+        if text is None:
+            text = self.transcriber.get_buffer_text(clear=False)
+        else:
+            text = text.strip()
         if not text:
-            self._emit_status("No hay texto que enviar. Graba o transcribe algo primero.")
+            self._emit_status("No hay texto que enviar. Graba o escribe algo primero.")
+            return
+        # Enviar solo la última intervención del usuario a partir de la
+        # transcripción acumulada, para no responder sobre toda la sesión.
+        text = extract_latest_utterance(text)
+        if not text:
+            self._emit_status("No hay texto que enviar. Graba o escribe algo primero.")
             return
 
         self._emit_status("Enviando a la IA...")
@@ -185,7 +195,8 @@ class AssistantController:
 
     def _handle_text(self, origin: str, text: str):
         if self._on_result_callback:
-            self._on_result_callback(f"{origin}: {text}")
+            buffer_text = self.transcriber.get_buffer_text(clear=False)
+            self._on_result_callback(buffer_text or f"{origin}: {text}")
 
     def set_devices(self, mic_device_index: Optional[int], system_device_index: Optional[int]):
         self.transcriber.set_devices(mic_device_index, system_device_index)

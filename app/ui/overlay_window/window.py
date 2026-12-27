@@ -204,6 +204,8 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
         self.text_display = TextDisplayPanel(self)
         self.container_layout.addWidget(self.text_display)
         self.text_display.llm_text.document().contentsChanged.connect(self._update_llm_height)
+        self.text_display.transcription_text.textChanged.connect(self._on_transcription_edited)
+        self.text_display.send_requested.connect(self._send_current_prompt)
         
         self.main_layout.addWidget(self.container)
 
@@ -261,9 +263,7 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
             self.assistant.stop_recording_and_transcribe()
             self.recording_panel.vu_meter.reset()
             self.recording_panel.stop_timer()
-            # Al parar se vacía el buffer: el envío deja de estar disponible.
-            self._send_available = False
-            self._update_send_button_state()
+            self._on_transcription_edited()
         else:
             started, _ = self.assistant.start_recording()
             if not started:
@@ -292,11 +292,19 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
         self.container.adjustSize()
         self.adjustSize()
 
+    def _on_transcription_edited(self):
+        self._send_available = bool(self.text_display.transcription_text.toPlainText().strip())
+        self._update_send_button_state()
+
+    def _send_current_prompt(self):
+        prompt_text = self.text_display.transcription_text.toPlainText().strip()
+        self.assistant.send_buffer_to_llm(prompt_text)
+
     def _on_send_clicked(self):
         if self.assistant.is_llm_busy():
             self.assistant.cancel_llm()
         else:
-            self.assistant.send_buffer_to_llm()
+            self._send_current_prompt()
 
     def _on_llm_busy(self, busy: bool):
         self.llm_busy_changed.emit(busy)
@@ -313,7 +321,7 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
             self._update_send_button_state()
 
     def _update_send_button_state(self):
-        """Enviar a IA solo queda activo si hay texto en el buffer."""
+        """Enviar a IA queda activo si hay texto escrito o transcrito."""
         available = self._send_available and not getattr(self, "_llm_busy", False)
         self.recording_panel.send_button.setEnabled(available)
         self.recording_panel.set_send_available(available)

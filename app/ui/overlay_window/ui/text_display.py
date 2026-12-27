@@ -1,5 +1,5 @@
 from PyQt5.QtWidgets import QFrame, QVBoxLayout, QHBoxLayout, QLabel, QTextEdit, QPushButton, QFileDialog
-from PyQt5.QtCore import Qt, QSize, QTimer
+from PyQt5.QtCore import Qt, QSize, QTimer, QEvent, pyqtSignal
 from PyQt5.QtWidgets import QApplication
 from app.ui.shared import get_icon
 from app.utils.logger import get_logger
@@ -9,6 +9,8 @@ logger = get_logger(__name__)
 
 
 class TextDisplayPanel(QFrame):
+    send_requested = pyqtSignal()
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._user_scrolled_up = False
@@ -36,10 +38,11 @@ class TextDisplayPanel(QFrame):
         transcription_header_row.addWidget(self.copy_transcription_button)
 
         self.transcription_text = QTextEdit(self)
-        self.transcription_text.setReadOnly(True)
         self.transcription_text.setObjectName("textArea")
-        self.transcription_text.setAccessibleName("Texto de transcripción de voz")
+        self.transcription_text.setAccessibleName("Transcripción de voz o pregunta escrita")
+        self.transcription_text.setPlaceholderText("Graba audio o escribe tu pregunta aquí... (Ctrl+Enter para enviar)")
         self.transcription_text.setMaximumHeight(85)  # Aprox 4 lineas
+        self.transcription_text.installEventFilter(self)
         
         llm_header_row = QHBoxLayout()
         llm_header_row.setContentsMargins(0, 0, 0, 0)
@@ -84,6 +87,17 @@ class TextDisplayPanel(QFrame):
         self.layout.addLayout(llm_header_row)
         self.layout.addWidget(self.llm_text)
     
+    def eventFilter(self, obj, event):
+        if (
+            obj is self.transcription_text
+            and event.type() == QEvent.KeyPress
+            and event.key() in (Qt.Key_Return, Qt.Key_Enter)
+            and event.modifiers() & Qt.ControlModifier
+        ):
+            self.send_requested.emit()
+            return True
+        return super().eventFilter(obj, event)
+
     def clear_llm(self):
         """Limpia el contenido y el buffer Markdown de la respuesta de la IA."""
         self._llm_raw_markdown = ""

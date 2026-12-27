@@ -62,7 +62,7 @@ class RecordingPanel(QWidget):
             + (f"\nAtajo: {record_display}" if record_display else "")
         )
         self.send_button.setToolTip(
-            "Enviar transcripción al modelo de IA"
+            "Enviar transcripción o texto escrito al modelo de IA"
             + (f"\nAtajo: {send_display}" if send_display else "")
         )
 
@@ -71,4 +71,4 @@ class RecordingPanel(QWidget):
         if available:
             self.refresh_hotkey_tooltips()
         else:
-            self.send_button.setToolTip("Sin transcripción para enviar. Graba algo primero.")
+            self.send_button.setToolTip("Sin texto para enviar. Graba audio o escribe una pregunta.")
