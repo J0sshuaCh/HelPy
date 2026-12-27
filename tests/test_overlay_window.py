@@ -65,10 +65,14 @@ class TestOverlayWindow(unittest.TestCase):
             window.toggle_compact_mode()
         normal_h = window.height()
         window.toggle_compact_mode()
+        app.processEvents()
         compact_h = window.height()
         self.assertLess(compact_h, normal_h)
+        self.assertEqual(window.container.width(), window.width())
         window.toggle_compact_mode()
+        app.processEvents()
         self.assertEqual(window.height(), normal_h)
+        self.assertEqual(window.container.width(), window.width())
 
     def test_accessibility_names_set(self):
         window = OverlayWindow()
@@ -209,6 +213,27 @@ class TestOverlayWindow(unittest.TestCase):
         window.toggle_compact_mode()
         app.processEvents()
         self.assertEqual(window.text_display.llm_text.height(), expanded_llm_h)
+
+    def test_clear_conversation_button_clears_history_and_response(self):
+        window = OverlayWindow()
+        window.assistant.history.add_exchange("pregunta", "respuesta")
+        window.text_display.set_llm_markdown("**Respuesta**")
+        window.text_display.clear_conversation_button.click()
+        app.processEvents()
+        self.assertTrue(window.assistant.history.is_empty())
+        self.assertEqual(window.text_display.llm_text.toPlainText(), "")
+
+    def test_context_panel_clear_history_helper(self):
+        window = OverlayWindow()
+        window.assistant.history.add_exchange("pregunta", "respuesta")
+        window.context_panel._clear_conversation_history()
+        self.assertTrue(window.assistant.history.is_empty())
+
+    def test_applying_preset_clears_history(self):
+        window = OverlayWindow()
+        window.assistant.history.add_exchange("pregunta", "respuesta")
+        window.context_panel._apply_current_preset(silent=True)
+        self.assertTrue(window.assistant.history.is_empty())
 
 if __name__ == '__main__':
     unittest.main()
