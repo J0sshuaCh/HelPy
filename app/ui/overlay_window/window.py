@@ -116,7 +116,8 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
         apply_window_size(self, max_width_ratio=0.45, max_pixels=640)
         
         self.show()
-        self.container.adjustSize()
+        self.container.updateGeometry()
+        self.main_layout.activate()
         self.adjustSize()
         self.update_position()
         self.position_bar.set_active_position(self.position_mode)
@@ -206,6 +207,7 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
         self.text_display.llm_text.document().contentsChanged.connect(self._update_llm_height)
         self.text_display.transcription_text.textChanged.connect(self._on_transcription_edited)
         self.text_display.send_requested.connect(self._send_current_prompt)
+        self.text_display.clear_conversation_requested.connect(self._clear_conversation)
         
         self.main_layout.addWidget(self.container)
 
@@ -277,7 +279,8 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
             self.recording_panel.start_timer()
         if self.compact_mode:
             self._update_recording_strip()
-            self.container.adjustSize()
+            self.container.updateGeometry()
+            self.main_layout.activate()
             self.adjustSize()
 
     def _reset_recording_state(self):
@@ -289,7 +292,8 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
         self.recording_panel.vu_meter.reset()
         if self.compact_mode:
             self._update_recording_strip()
-        self.container.adjustSize()
+        self.container.updateGeometry()
+        self.main_layout.activate()
         self.adjustSize()
 
     def _on_transcription_edited(self):
@@ -299,6 +303,15 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
     def _send_current_prompt(self):
         prompt_text = self.text_display.transcription_text.toPlainText().strip()
         self.assistant.send_buffer_to_llm(prompt_text)
+
+    def _clear_conversation(self):
+        """Limpia el historial corto y la respuesta mostrada sin cortar la grabación."""
+        if self.assistant.is_llm_busy():
+            self.assistant.cancel_llm()
+        self.assistant.clear_conversation_history()
+        self.text_display.clear_llm()
+        self._update_llm_height()
+        self._set_status_safe("Conversación limpiada")
 
     def _on_send_clicked(self):
         if self.assistant.is_llm_busy():
@@ -574,7 +587,8 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
         desired = max(self.text_display.llm_min_height, min(desired, self._llm_max_height()))
         self.text_display.llm_text.setFixedHeight(desired)
         if not getattr(self, "is_collapsed", False):
-            self.container.adjustSize()
+            self.container.updateGeometry()
+            self.main_layout.activate()
             self.adjustSize()
 
     # --- Callbacks ---

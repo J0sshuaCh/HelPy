@@ -175,6 +175,13 @@ class ContextPanel(QFrame):
         self.preset_combo.setCurrentIndex(selected_index)
         self.preset_combo.blockSignals(False)
 
+    def _clear_conversation_history(self):
+        """Olvida el historial corto cuando cambia el preset o el contexto."""
+        win = self.window()
+        assistant = getattr(win, "assistant", None)
+        if assistant is not None and hasattr(assistant, "clear_conversation_history"):
+            assistant.clear_conversation_history()
+
     def _on_preset_changed(self, index: int):
         preset_id = self.preset_combo.itemData(index)
         if not preset_id:
@@ -186,6 +193,9 @@ class ContextPanel(QFrame):
         preset = self.preset_manager.get_active()
         if not preset:
             return
+
+        # Cambiar de preset inicia una conversación limpia
+        self._clear_conversation_history()
 
         # Aplicar System Prompt al LLM
         prompt = preset.get("system_prompt", "")
@@ -244,6 +254,7 @@ class ContextPanel(QFrame):
         self._context_path = path
         self.settings.set("context_path", path)
         get_llm_client().set_context(texto)
+        self._clear_conversation_history()
 
         # Actualizar ruta en el preset activo
         preset = self.preset_manager.get_active()
@@ -313,6 +324,7 @@ class ContextPanel(QFrame):
             return
 
         get_llm_client().clear_context()
+        self._clear_conversation_history()
         self._context_path = ""
         self.settings.set("context_path", "")
 

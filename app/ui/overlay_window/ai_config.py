@@ -499,6 +499,11 @@ class AIConfigPanel(QFrame):
             except (OSError, json.JSONDecodeError):
                 pass
 
+            llm_changed = (
+                normalize_provider(existing.get("provider"), default="") != provider
+                or existing.get("model_id", "") != model_id
+                or existing.get("api_key", "") != api_key
+            )
             existing.update({
                 "stt_provider": stt_provider,
                 "whisper_model": whisper_model,
@@ -516,6 +521,8 @@ class AIConfigPanel(QFrame):
                 get_llm_client().reload()
                 window = self._overlay
                 if hasattr(window, "assistant"):
+                    if llm_changed and hasattr(window.assistant, "clear_conversation_history"):
+                        window.assistant.clear_conversation_history()
                     stt_key = resolve_groq_stt_key(ai_settings)
                     started, was_running = window.assistant.set_stt_settings(
                         stt_provider, whisper_model, stt_key

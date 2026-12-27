@@ -642,6 +642,13 @@ class OnboardingDialog(DragMixin, QDialog):
 
         if self._overlay_window and hasattr(self._overlay_window, "assistant"):
             try:
+                llm_changed = (
+                    existing_provider != llm_provider
+                    or existing_model != model_id
+                    or self._existing_config.get("api_key", "") != api_key
+                )
+                if llm_changed and hasattr(self._overlay_window.assistant, "clear_conversation_history"):
+                    self._overlay_window.assistant.clear_conversation_history()
                 started, was_running = self._overlay_window.assistant.set_stt_settings(
                     stt_provider,
                     whisper_model,

@@ -10,6 +10,7 @@ logger = get_logger(__name__)
 
 class TextDisplayPanel(QFrame):
     send_requested = pyqtSignal()
+    clear_conversation_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -51,6 +52,15 @@ class TextDisplayPanel(QFrame):
         self.llm_label.setObjectName("sectionLabel")
         llm_header_row.addWidget(self.llm_label)
         llm_header_row.addStretch(1)
+
+        self.clear_conversation_button = QPushButton("Limpiar", self)
+        self.clear_conversation_button.setObjectName("edgeButton")
+        self.clear_conversation_button.setToolTip(
+            "Limpiar conversación e historial\nLa siguiente pregunta no usará contexto previo"
+        )
+        self.clear_conversation_button.setAccessibleName("Limpiar conversación e historial")
+        self.clear_conversation_button.clicked.connect(self.clear_conversation_requested.emit)
+        llm_header_row.addWidget(self.clear_conversation_button)
         
         self.copy_llm_button = QPushButton("", self)
         self.copy_llm_button.setObjectName("edgeButton")
