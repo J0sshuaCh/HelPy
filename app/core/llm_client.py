@@ -210,29 +210,67 @@ class LlmClient:
     def clear_cache(self):
         self._cache.clear()
 
-    def _build_prompt(self, prompt: str) -> str:
+    @staticmethod
+    def _format_history_block(history) -> str:
+        """Convierte el historial (lista de mensajes chat o texto) en bloque de prompt."""
+        if not history:
+            return ""
+        if isinstance(history, str):
+            return history.strip()
+        lines = []
+        for message in history:
+            if not isinstance(message, dict):
+                continue
+            content = str(message.get("content", "") or "").strip()
+            if not content:
+                continue
+            label = "Usuario" if message.get("role") == "user" else "Asistente"
+            lines.append(f"{label}: {content}")
+        if not lines:
+            return ""
+        return "Historial reciente:\n" + "\n".join(lines)
+
+    def _build_prompt(self, prompt: str, history=None) -> str:
         from app.core.micro_rag import get_micro_rag
         rag = get_micro_rag()
+
+        # Para seguimientos cortos ("¿y por qué?") usar también la última
+        # pregunta del usuario al consultar el índice RAG.
+        query = prompt
+        if isinstance(history, (list, tuple)):
+            last_user = ""
+            for message in reversed(history):
+                if (isinstance(message, dict)
+                        and message.get("role") == "user"
+                        and str(message.get("content", "")).strip()):
+                    last_user = str(message.get("content", "")).strip()
+                    break
+            if last_user:
+                query = f"{last_user} {prompt}".strip()
 
         contexto_a_usar = ""
         if rag.has_index:
             # Recuperar los fragmentos más afines a la pregunta usando BM25
-            contexto_a_usar = rag.get_relevant_context(prompt, max_chars=2500, top_k=4)
+            contexto_a_usar = rag.get_relevant_context(query, max_chars=2500, top_k=4)
 
         if not contexto_a_usar and self._context_text:
             # Fallback al texto plano si el índice RAG no produjo resultados o no está activo
             contexto_a_usar = self._context_text
 
-        if contexto_a_usar:
-            return (
-                f"Contexto de referencia:\n{contexto_a_usar}\n\n"
-                f"Pregunta:\n{prompt}"
-            )
+        history_block = self._format_history_block(history)
+        if history_block or contexto_a_usar:
+            parts = []
+            if history_block:
+                parts.append(history_block)
+            if contexto_a_usar:
+                parts.append(f"Contexto de referencia:\n{contexto_a_usar}")
+            parts.append(f"Pregunta:\n{prompt}")
+            return "\n\n".join(parts)
         return prompt
 
-    def ask(self, prompt: str) -> str:
+    def ask(self, prompt: str, history=None) -> str:
         system_prompt = self._get_system_prompt()
-        actual_prompt = self._build_prompt(prompt)
+        actual_prompt = self._build_prompt(prompt, history)
         cache_key = self._build_cache_key(system_prompt, actual_prompt)
 
         cached = self._cache_get(cache_key)
@@ -284,9 +322,9 @@ class LlmClient:
         except Exception as e:
             return f"No se pudo conectar con el proveedor de IA: {e}"
 
-    def ask_stream(self, prompt: str):
+    def ask_stream(self, prompt: str, history=None):
         system_prompt = self._get_system_prompt()
-        actual_prompt = self._build_prompt(prompt)
+        actual_prompt = self._build_prompt(prompt, history)
         cache_key = self._build_cache_key(system_prompt, actual_prompt)
 
         cached = self._cache_get(cache_key)

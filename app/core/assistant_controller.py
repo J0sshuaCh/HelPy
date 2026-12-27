@@ -2,6 +2,7 @@ import threading
 from typing import Optional, Callable
 
 from app.utils.dual_channel_transcriber import DualChannelTranscriber
+from app.core.conversation_memory import ConversationMemory
 from app.core.llm_client import get_llm_client
 from app.core.prompt_utils import extract_latest_utterance
 from app.utils.logger import get_logger
@@ -48,6 +49,8 @@ class AssistantController:
         self._on_llm_busy_callback: Optional[Callable[[bool], None]] = None
         self._llm_cancel_event = threading.Event()
         self._llm_busy = False
+        self.history = ConversationMemory(max_exchanges=1)
+        self._llm_signature = None
         try:
             self.llm = get_llm_client()
         except Exception:
@@ -145,11 +148,31 @@ class AssistantController:
         if self._on_llm_chunk_callback:
             self._on_llm_chunk_callback("")  # signal to clear text
 
+        # Recuperar historial corto y limpiarlo si cambió proveedor/modelo/preset
+        history_mem = getattr(self, "history", None)
+        if history_mem is None:
+            history_mem = ConversationMemory(max_exchanges=1)
+            self.history = history_mem
+        signature = (
+            getattr(self.llm, "provider", None),
+            getattr(self.llm, "model_id", None),
+            getattr(self.llm, "_custom_system_prompt", None),
+        )
+        last_signature = getattr(self, "_llm_signature", None)
+        if last_signature is not None and signature != last_signature:
+            history_mem.clear()
+        self._llm_signature = signature
+        history_messages = history_mem.as_messages()
+
         def _process_llm():
             try:
                 if hasattr(self.llm, 'ask_stream'):
                     full_response = []
-                    for chunk in self.llm.ask_stream(text):
+                    if history_messages:
+                        stream = self.llm.ask_stream(text, history=history_messages)
+                    else:
+                        stream = self.llm.ask_stream(text)
+                    for chunk in stream:
                         if self._llm_cancel_event.is_set():
                             break
                         if chunk:
@@ -158,7 +181,10 @@ class AssistantController:
                                 self._on_llm_chunk_callback(chunk)
                     respuesta = ''.join(full_response)
                 else:
-                    respuesta = self.llm.ask(text)
+                    if history_messages:
+                        respuesta = self.llm.ask(text, history=history_messages)
+                    else:
+                        respuesta = self.llm.ask(text)
                     if respuesta and self._on_llm_chunk_callback:
                         self._on_llm_chunk_callback(respuesta)
 
@@ -166,6 +192,8 @@ class AssistantController:
                     if self._on_llm_callback:
                         self._on_llm_callback("")
                     return
+                if respuesta and not self._is_error_response(respuesta):
+                    history_mem.add_exchange(text, respuesta)
                 if self._on_llm_callback:
                     self._on_llm_callback(respuesta)
                 self._emit_status("Respuesta de la IA lista")
@@ -184,6 +212,26 @@ class AssistantController:
                     self._on_llm_busy_callback(False)
 
         threading.Thread(target=_process_llm, daemon=True).start()
+
+    @staticmethod
+    def _is_error_response(text: str) -> bool:
+        stripped = (text or "").strip()
+        error_prefixes = (
+            "No se pudo conectar con el proveedor",
+            "No se pudo consultar el modelo local",
+            "La IA no está configurada",
+            "Modo local no disponible",
+            "Este proveedor",
+            "El servidor local devolvió un error",
+        )
+        return stripped.startswith(error_prefixes)
+
+    def clear_conversation_history(self):
+        """Olvida el historial corto para que la próxima pregunta no use contexto previo."""
+        history_mem = getattr(self, "history", None)
+        if history_mem is not None:
+            history_mem.clear()
+        self._llm_signature = None
 
     def cleanup(self):
         self.transcriber.stop()
