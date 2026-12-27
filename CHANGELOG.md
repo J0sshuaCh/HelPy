@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- **Historial corto de conversación**: se conserva el último par pregunta/respuesta (recortado) y se inyecta como `Historial reciente:` en el prompt para responder seguimientos como “¿y por qué?”; también mejora la consulta al Micro-RAG. Se limpia al cambiar preset/contexto/proveedor/modelo y mediante el botón **Limpiar** de la respuesta (`app.core.conversation_memory`, `app.core.llm_client`, `app.core.assistant_controller`, `app.ui.overlay_window`).
 - **Transcripción editable y envío de última intervención**: el cuadro de transcripción permite escribir o editar la pregunta y enviarla con `Ctrl+Enter` o el botón Enviar a IA; al enviar se usa solo la última frase del usuario (`YO:`) de la transcripción acumulada —o la última del sistema si no hay micrófono— en lugar de toda la sesión, permitiendo seguir preguntando sin dejar de grabar (`app.core.prompt_utils`, `app.core.assistant_controller`, `app.ui.overlay_window`).
 - **Modo compacto**: la respuesta Markdown amplía dinámicamente su altura para aprovechar el espacio disponible y se recalcula al recibir respuestas nuevas (`app.ui.overlay_window`).
 - **Icono de aplicación**: se integra `HelpyLogo.ico` como icono del ejecutable PyInstaller (`helpy.spec`).
