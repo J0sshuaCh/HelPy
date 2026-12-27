@@ -76,6 +76,7 @@ class TextDisplayPanel(QFrame):
         self.llm_text.setAccessibleName("Texto de respuesta de la IA")
         self.llm_min_height = 60
         self.llm_max_height = 260
+        self.llm_compact_max_height = 580
         self.llm_text.setMinimumHeight(self.llm_min_height)
         self.llm_text.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         

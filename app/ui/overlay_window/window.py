@@ -390,9 +390,9 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
             if is_compact
             else "Modo compacto (solo respuesta; la grabación queda a un clic)"
         )
-        
-        self.container.adjustSize()
-        self.adjustSize()
+
+        self._update_llm_height()
+        QTimer.singleShot(0, self._update_llm_height)
 
     def _update_recording_strip(self):
         """En compacto: Grabar/Detener siempre visible; VU, temporizador y Enviar solo mientras se graba."""
@@ -558,13 +558,24 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
         self.status_label.setText(f"Estado: {getattr(self, '_last_status_msg', 'listo')}")
         self.status_spinner.stop()
 
+    def _llm_max_height(self) -> int:
+        base_max = self.text_display.llm_max_height
+        if not self.compact_mode:
+            return base_max
+        screen = QApplication.primaryScreen()
+        avail_h = screen.availableGeometry().height() if screen is not None else 900
+        compact_cap = min(self.text_display.llm_compact_max_height, max(base_max, avail_h - 260))
+        return max(base_max, compact_cap)
+
     def _update_llm_height(self):
         doc_height = int(self.text_display.llm_text.document().size().height())
         padding = self.text_display.llm_text.frameWidth() * 2 + 12
         desired = doc_height + padding
-        desired = max(self.text_display.llm_min_height, min(desired, self.text_display.llm_max_height))
+        desired = max(self.text_display.llm_min_height, min(desired, self._llm_max_height()))
         self.text_display.llm_text.setFixedHeight(desired)
-        self.adjustSize()
+        if not getattr(self, "is_collapsed", False):
+            self.container.adjustSize()
+            self.adjustSize()
 
     # --- Callbacks ---
     def _on_transcription_result(self, text: str):
@@ -628,6 +639,7 @@ class OverlayWindow(AnimatedCollapseMixin, DragMixin, QWidget):
     def _set_llm_safe(self, text: str):
         self.text_display.set_llm_markdown(text)
         self._update_llm_height()
+        QTimer.singleShot(0, self._update_llm_height)
 
     def _set_llm_error_safe(self, msg: str):
         self._set_warning(msg, level="error", auto_clear_ms=30000)
